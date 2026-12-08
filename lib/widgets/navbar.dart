@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../data/mock_data.dart';
+import '../models/category.dart' show subcategorySlug;
 import '../providers/cart_provider.dart';
 import '../providers/shop_provider.dart';
 import '../providers/user_provider.dart';
@@ -62,9 +63,9 @@ class _DesktopBar extends StatelessWidget {
                     onTap: () => context.go('/shop'),
                   ),
                   _NavLink(
-                    'Track Order',
-                    active: currentPath == '/track-order',
-                    onTap: () => context.go('/track-order'),
+                    'My Orders',
+                    active: currentPath == '/my-orders',
+                    onTap: () => context.go('/my-orders'),
                   ),
                   _NavLink(
                     'Contact Us',
@@ -287,13 +288,40 @@ class _MegaMenuPanel extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
-                                    child: Text(
-                                      c.name,
-                                      maxLines: 2,
-                                      style: AppText.sans(
-                                        13.5,
-                                        weight: FontWeight.w600,
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          c.name,
+                                          maxLines: 2,
+                                          style: AppText.sans(
+                                            13.5,
+                                            weight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        if (c.subcategories.length > 1)
+                                          Wrap(
+                                            spacing: 10,
+                                            children: [
+                                              for (final sub in c.subcategories)
+                                                InkWell(
+                                                  onTap: () => onSelect(
+                                                    '/shop/${c.id}?sub='
+                                                    '${subcategorySlug(sub)}',
+                                                  ),
+                                                  child: Text(
+                                                    sub,
+                                                    style: AppText.sans(
+                                                      12,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -302,60 +330,6 @@ class _MegaMenuPanel extends StatelessWidget {
                           ),
                         ),
                     ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 20),
-            Container(
-              width: 220,
-              height: 300,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                color: AppColors.primary,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Opacity(
-                    opacity: 0.45,
-                    child: NetImage(unsplash(Img.grocery, w: 500)),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        const TagBadge('New Launch'),
-                        const SizedBox(height: 10),
-                        Text(
-                          'Start With Three',
-                          style: AppText.serif(22, color: Colors.white),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Oil, rice & jaggery — the easiest clean swap.',
-                          style: AppText.sans(
-                            13,
-                            color: Colors.white.withValues(alpha: 0.9),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.accent,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                          ),
-                          onPressed: () => onSelect('/product/starter-combo'),
-                          child: const Text('Shop Combo'),
-                        ),
-                      ],
-                    ),
                   ),
                 ],
               ),
@@ -547,19 +521,32 @@ class AppDrawer extends StatelessWidget {
                         () => go('/shop'),
                         dense: true,
                       ),
-                      for (final c in categories)
+                      for (final c in categories) ...[
                         _drawerTile(
                           c.name,
                           () => go('/shop/${c.id}'),
                           dense: true,
                           icon: c.icon,
                         ),
+                        if (c.subcategories.length > 1)
+                          for (final sub in c.subcategories)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 36),
+                              child: _drawerTile(
+                                sub,
+                                () => go(
+                                  '/shop/${c.id}?sub=${subcategorySlug(sub)}',
+                                ),
+                                dense: true,
+                              ),
+                            ),
+                      ],
                     ],
                   ),
                   _drawerTile(
-                    'Track Order',
-                    () => go('/track-order'),
-                    icon: LucideIcons.truck,
+                    'My Orders',
+                    () => go('/my-orders'),
+                    icon: LucideIcons.package,
                   ),
                   _drawerTile('Contact Us', () {
                     Navigator.of(context).pop();

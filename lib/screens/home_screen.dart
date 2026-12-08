@@ -112,9 +112,9 @@ class _Hero extends StatelessWidget {
               label: const Text('Shop Pantry Staples'),
             ),
             OutlinedButton.icon(
-              onPressed: () => context.go('/track-order'),
-              icon: const Icon(LucideIcons.truck, size: 18),
-              label: const Text('Track an Order'),
+              onPressed: () => context.go('/my-orders'),
+              icon: const Icon(LucideIcons.package, size: 18),
+              label: const Text('My Orders'),
             ),
           ],
         ),
@@ -124,8 +124,9 @@ class _Hero extends StatelessWidget {
           runSpacing: 14,
           children: [
             _stat('25,000+', 'happy kitchens'),
-            _stat('31', 'pantry essentials'),
-            _stat('4.8 ★', 'avg. rating'),
+            _stat('${products.length}', 'pantry essentials'),
+            if (storeRating case (:final average, :final count) when count > 0)
+              _stat('${average.toStringAsFixed(1)} ★', 'avg. rating'),
           ],
         ),
       ],

@@ -245,3 +245,11 @@ const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /// e.g. "Sat, 5 Dec 2026"
 String formatDate(DateTime d) =>
     '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]} ${d.year}';
+
+/// e.g. "Sat, 5 Dec, 3:05 PM"
+String formatDateTime(DateTime d) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  final m = d.minute.toString().padLeft(2, '0');
+  return '${_weekdays[d.weekday - 1]}, ${d.day} ${_months[d.month - 1]}, '
+      '$h:$m ${d.hour < 12 ? 'AM' : 'PM'}';
+}

@@ -7,6 +7,9 @@ import '../data/mock_data.dart';
 import '../models/product.dart';
 import '../providers/cart_provider.dart';
 import '../providers/shop_provider.dart';
+import '../providers/user_provider.dart';
+import '../services/review_service.dart';
+import '../services/stock_alert_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/product_card.dart';
@@ -25,11 +28,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _variant = 0;
   int _image = 0;
   int _qty = 1;
-  final _notifyEmail = TextEditingController();
 
   @override
   void dispose() {
-    _notifyEmail.dispose();
     super.dispose();
   }
 
@@ -167,17 +168,19 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            const Icon(Icons.star_rounded, color: AppColors.accent, size: 17),
-            const SizedBox(width: 4),
-            Text(
-              '${p.rating.toStringAsFixed(1)} ★ • ${p.reviewCount} reviews',
-              style: AppText.sans(14, weight: FontWeight.w600),
-            ),
-          ],
-        ),
+        if (p.hasReviews) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.star_rounded, color: AppColors.accent, size: 17),
+              const SizedBox(width: 4),
+              Text(
+                '${p.rating.toStringAsFixed(1)} ★ • ${p.reviewCount} reviews',
+                style: AppText.sans(14, weight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         Text(
           p.shortDescription,
@@ -244,11 +247,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          'SKU: ${variant.sku}',
-          style: AppText.sans(12, color: AppColors.textSecondary),
-        ),
+        if (variant.sku.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            'Barcode: ${variant.sku}',
+            style: AppText.sans(12, color: AppColors.textSecondary),
+          ),
+        ],
         const SizedBox(height: 20),
         // Price box
         Container(
@@ -286,7 +291,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
         const SizedBox(height: 20),
         if (p.isOutOfStock)
-          _notifyMe(context, p, shop)
+          _StockAlertForm(key: ValueKey('alert-${p.id}'), product: p)
         else
           _addToCart(context, p, cart),
         const SizedBox(height: 18),
@@ -295,7 +300,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           runSpacing: 8,
           children: [
             _perk(LucideIcons.truck, 'Free delivery above QAR 150'),
-            _perk(LucideIcons.flaskConical, 'Batch lab report included'),
             _perk(LucideIcons.rotateCcw, '7-day easy returns'),
           ],
         ),
@@ -379,76 +383,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       ],
     );
   }
-
-  Widget _notifyMe(BuildContext context, Product p, ShopProvider shop) {
-    if (shop.hasNotifyRequest(p.id)) {
-      return SurfaceCard(
-        color: AppColors.primarySoft,
-        child: Row(
-          children: [
-            const Icon(LucideIcons.bellRing, color: AppColors.primary),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'You\'re on the list! We\'ll email you the moment ${p.name} is back in stock.',
-                style: AppText.sans(14, weight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return SurfaceCard(
-      color: AppColors.errorSoft,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Currently out of stock',
-            style: AppText.sans(
-              15,
-              weight: FontWeight.w800,
-              color: AppColors.error,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'The next batch is being pressed. Get notified when it\'s ready.',
-            style: AppText.sans(13.5, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _notifyEmail,
-                  decoration: const InputDecoration(hintText: 'Your email'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: () {
-                  final email = _notifyEmail.text.trim();
-                  if (!email.contains('@')) {
-                    showToast(
-                      context,
-                      'Please enter a valid email',
-                      icon: LucideIcons.circleAlert,
-                    );
-                    return;
-                  }
-                  shop.requestNotify(p.id, email);
-                  showToast(context, 'We\'ll notify $email when it\'s back');
-                },
-                icon: const Icon(LucideIcons.bell, size: 18),
-                label: const Text('Notify Me'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Gallery extends StatelessWidget {
@@ -482,20 +416,17 @@ class _Gallery extends StatelessWidget {
                   ),
                   child: NetImage(product.images[index], key: ValueKey(index)),
                 ),
-                Positioned(
-                  left: 14,
-                  bottom: 14,
-                  right: 14,
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: const [
-                      _CertBadge(LucideIcons.badgeCheck, 'USDA Organic'),
-                      _CertBadge(LucideIcons.leaf, 'India Organic'),
-                      _CertBadge(LucideIcons.flaskConical, 'Lab Tested'),
-                    ],
+                if (product.subcategory.isNotEmpty)
+                  Positioned(
+                    left: 14,
+                    bottom: 14,
+                    child: _CertBadge(
+                      product.subcategory == 'Organic'
+                          ? LucideIcons.leaf
+                          : LucideIcons.shoppingBasket,
+                      product.subcategory,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -537,6 +468,7 @@ class _Gallery extends StatelessWidget {
   }
 }
 
+/// The product's sub-category (Organic / General Grocery) on its photo.
 class _CertBadge extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -601,72 +533,76 @@ class _Accordions extends StatelessWidget {
     return Column(
       children: [
         section(
-          LucideIcons.mapPin,
-          'Farm Origin & Traceability',
+          LucideIcons.info,
+          'Product Details',
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(p.description, style: body),
-              const SizedBox(height: 14),
-              _kv('Region', p.origin.region),
-              _kv('Harvest batch', p.origin.batch),
-              _kv('Harvested', p.origin.harvested),
+              if (p.description.isNotEmpty) ...[
+                Text(p.description, style: body),
+                const SizedBox(height: 14),
+              ],
+              if (p.brand.isNotEmpty) _kv('Brand', p.brand),
+              if (p.subcategory.isNotEmpty) _kv('Range', p.subcategory),
+              _kv('Pack size', p.variants.map((v) => v.label).join(' / ')),
+              if (p.region.isNotEmpty) _kv('Origin', p.region),
             ],
           ),
           initiallyExpanded: true,
         ),
-        section(
-          LucideIcons.clipboardList,
-          'Nutritional Info & Ingredients',
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Ingredients',
-                style: AppText.sans(14, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(p.ingredients, style: body),
-              const SizedBox(height: 14),
-              Text(
-                'Nutrition (per 100 g/ml)',
-                style: AppText.sans(14, weight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              for (final e in p.nutrition.entries) _kv(e.key, e.value),
-            ],
-          ),
-        ),
-        section(
-          LucideIcons.flaskConical,
-          'Lab Test Summary',
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final t in p.labTests)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        LucideIcons.circleCheck,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(t, style: body)),
-                    ],
+        if (p.ingredients.isNotEmpty || p.nutrition.isNotEmpty)
+          section(
+            LucideIcons.clipboardList,
+            'Nutritional Info & Ingredients',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (p.ingredients.isNotEmpty) ...[
+                  Text(
+                    'Ingredients',
+                    style: AppText.sans(14, weight: FontWeight.w700),
                   ),
-                ),
-              const SizedBox(height: 4),
-              Text(
-                'Tested at NABL-accredited partner lab • Report ID LR-${p.origin.batch}',
-                style: AppText.sans(12, color: AppColors.textSecondary),
-              ),
-            ],
+                  const SizedBox(height: 4),
+                  Text(p.ingredients, style: body),
+                  const SizedBox(height: 14),
+                ],
+                if (p.nutrition.isNotEmpty) ...[
+                  Text(
+                    'Nutrition (per 100 g/ml)',
+                    style: AppText.sans(14, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  for (final e in p.nutrition.entries) _kv(e.key, e.value),
+                ],
+              ],
+            ),
           ),
-        ),
+        if (p.labTests.isNotEmpty)
+          section(
+            LucideIcons.flaskConical,
+            'Lab Test Summary',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final t in p.labTests)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          LucideIcons.circleCheck,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(t, style: body)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
         section(
           LucideIcons.messageCircleMore,
           'Customer Reviews (${p.reviewCount})',
@@ -697,6 +633,132 @@ class _Accordions extends StatelessWidget {
   );
 }
 
+/// "Notify me when back in stock". The request is saved for the admin; this
+/// browser remembers it so the page says so after a reload.
+class _StockAlertForm extends StatefulWidget {
+  final Product product;
+  const _StockAlertForm({super.key, required this.product});
+
+  @override
+  State<_StockAlertForm> createState() => _StockAlertFormState();
+}
+
+class _StockAlertFormState extends State<_StockAlertForm> {
+  late final TextEditingController _email;
+  late bool _requested;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _email = TextEditingController(text: context.read<UserProvider>().email);
+    _requested = StockAlertMemory.products.contains(widget.product.id);
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final email = _email.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      showToast(
+        context,
+        'Please enter a valid email',
+        icon: LucideIcons.circleAlert,
+      );
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await context.read<StockAlertService>().request(
+        productId: widget.product.id,
+        productName: widget.product.name,
+        email: email,
+        uid: context.read<UserProvider>().uid,
+      );
+      StockAlertMemory.remember(widget.product.id);
+      if (!mounted) return;
+      setState(() => _requested = true);
+      showToast(context, 'We\'ll notify $email when it\'s back');
+    } catch (_) {
+      if (!mounted) return;
+      showToast(
+        context,
+        'Could not save your request. Please try again.',
+        icon: LucideIcons.circleAlert,
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.product;
+    if (_requested) {
+      return SurfaceCard(
+        color: AppColors.primarySoft,
+        child: Row(
+          children: [
+            const Icon(LucideIcons.bellRing, color: AppColors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'You\'re on the list! We\'ll email you the moment ${p.name} is back in stock.',
+                style: AppText.sans(14, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return SurfaceCard(
+      color: AppColors.errorSoft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Currently out of stock',
+            style: AppText.sans(
+              15,
+              weight: FontWeight.w800,
+              color: AppColors.error,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'The next batch is being pressed. Get notified when it\'s ready.',
+            style: AppText.sans(13.5, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(hintText: 'Your email'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                onPressed: _sending ? null : _send,
+                icon: const Icon(LucideIcons.bell, size: 18),
+                label: const Text('Notify Me'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Approved reviews, plus the signed-in person's own review (or the form to
+/// write one). New reviews are shown to others once an admin approves them.
 class _Reviews extends StatefulWidget {
   final Product product;
   const _Reviews({required this.product});
@@ -707,9 +769,22 @@ class _Reviews extends StatefulWidget {
 
 class _ReviewsState extends State<_Reviews> {
   bool _writing = false;
-  double _rating = 5;
-  final _name = TextEditingController();
+  bool _sending = false;
+  int _rating = 5;
+  late final TextEditingController _name;
   final _text = TextEditingController();
+  late final ReviewService _service;
+  late final Stream<List<Review>> _approved;
+
+  @override
+  void initState() {
+    super.initState();
+    _name = TextEditingController(text: context.read<UserProvider>().name);
+    _service = context.read<ReviewService>();
+    _approved = _service.approved(widget.product.id).asBroadcastStream();
+  }
+  String? _mineUid;
+  Stream<Review?>? _mine;
 
   @override
   void dispose() {
@@ -718,8 +793,18 @@ class _ReviewsState extends State<_Reviews> {
     super.dispose();
   }
 
-  void _submit() {
-    if (_name.text.trim().isEmpty || _text.text.trim().isEmpty) {
+  Stream<Review?>? _mineFor(String? uid) {
+    if (uid != _mineUid) {
+      _mineUid = uid;
+      _mine = uid == null ? null : _service.mine(widget.product.id, uid);
+    }
+    return _mine;
+  }
+
+  Future<void> _submit(UserProvider user) async {
+    final name = _name.text.trim();
+    final text = _text.text.trim();
+    if (name.isEmpty || text.isEmpty) {
       showToast(
         context,
         'Please add your name and review',
@@ -727,149 +812,202 @@ class _ReviewsState extends State<_Reviews> {
       );
       return;
     }
-    context.read<ShopProvider>().addReview(
-      widget.product,
-      Review(
-        name: _name.text.trim(),
-        city: 'Verified buyer',
+    setState(() => _sending = true);
+    try {
+      await _service.submit(
+        productId: widget.product.id,
+        productName: widget.product.name,
+        uid: user.uid!,
+        name: name,
         rating: _rating,
-        text: _text.text.trim(),
-        date: 'Just now',
-      ),
-    );
-    _name.clear();
-    _text.clear();
-    setState(() {
-      _writing = false;
-      _rating = 5;
-    });
-    showToast(context, 'Thank you! Your review is live.');
+        text: text,
+      );
+      if (!mounted) return;
+      _text.clear();
+      setState(() => _writing = false);
+      showToast(
+        context,
+        'Thank you! Your review will appear once it\'s approved.',
+      );
+    } on ReviewFailure catch (f) {
+      if (mounted) showToast(context, f.message, icon: LucideIcons.circleAlert);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
+
+  Widget _stars(double rating, {double size = 14}) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (var i = 1; i <= 5; i++)
+        Icon(
+          i <= rating ? Icons.star_rounded : LucideIcons.star,
+          size: size,
+          color: AppColors.accent,
+        ),
+    ],
+  );
+
+  Widget _reviewTile(Review r, {String? note}) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 16,
+              backgroundColor: AppColors.primarySoft,
+              child: Text(
+                r.name.isEmpty ? '?' : r.name[0].toUpperCase(),
+                style: AppText.sans(
+                  13,
+                  weight: FontWeight.w700,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${r.name} • ${r.city}',
+                style: AppText.sans(13.5, weight: FontWeight.w700),
+              ),
+            ),
+            if (r.createdAt != null)
+              Text(
+                formatDate(r.createdAt!),
+                style: AppText.sans(12, color: AppColors.textSecondary),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        _stars(r.rating),
+        const SizedBox(height: 6),
+        Text(
+          r.text,
+          style: AppText.sans(14, color: AppColors.textSecondary, height: 1.55),
+        ),
+        if (note != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            note,
+            style: AppText.sans(
+              12.5,
+              weight: FontWeight.w600,
+              color: AppColors.accent,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _form(UserProvider user) => SurfaceCard(
+    color: AppColors.background,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Your rating', style: AppText.sans(13.5, weight: FontWeight.w700)),
+        Row(
+          children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '$i star${i == 1 ? '' : 's'}',
+                onPressed: () => setState(() => _rating = i),
+                icon: Icon(
+                  i <= _rating ? Icons.star_rounded : LucideIcons.star,
+                  color: AppColors.accent,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _name,
+          decoration: const InputDecoration(labelText: 'Your name'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _text,
+          maxLines: 3,
+          maxLength: 1000,
+          decoration: const InputDecoration(labelText: 'What did you think?'),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            ElevatedButton(
+              onPressed: _sending ? null : () => _submit(user),
+              child: const Text('Submit review'),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () => setState(() => _writing = false),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
-    context.watch<ShopProvider>();
-    final reviews = widget.product.reviews;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!_writing)
-          OutlinedButton.icon(
-            onPressed: () => setState(() => _writing = true),
-            icon: const Icon(LucideIcons.pencil, size: 16),
-            label: const Text('Write a review'),
-          )
-        else
-          SurfaceCard(
-            color: AppColors.background,
-            child: Column(
+    final user = context.watch<UserProvider>();
+    return StreamBuilder<Review?>(
+      stream: _mineFor(user.uid),
+      builder: (context, mineSnap) {
+        final mine = user.isLoggedIn ? mineSnap.data : null;
+        return StreamBuilder<List<Review>>(
+          stream: _approved,
+          builder: (context, snap) {
+            final approved = [
+              for (final r in snap.data ?? const <Review>[])
+                if (r.uid != mine?.uid) r,
+            ];
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Your rating',
-                  style: AppText.sans(13.5, weight: FontWeight.w700),
-                ),
-                Row(
-                  children: [
-                    for (var i = 1; i <= 5; i++)
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => setState(() => _rating = i.toDouble()),
-                        icon: Icon(
-                          i <= _rating ? Icons.star_rounded : LucideIcons.star,
-                          color: AppColors.accent,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _name,
-                  decoration: const InputDecoration(labelText: 'Your name'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _text,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'What did you think?',
+                if (!user.isLoggedIn)
+                  OutlinedButton.icon(
+                    onPressed: () => context.go(
+                      '/account?next=/product/${widget.product.id}',
+                    ),
+                    icon: const Icon(LucideIcons.logIn, size: 16),
+                    label: const Text('Log in to write a review'),
+                  )
+                else if (mine != null)
+                  _reviewTile(
+                    mine,
+                    note: switch (mine.status) {
+                      ReviewStatus.pending =>
+                        'Your review — waiting for approval',
+                      ReviewStatus.rejected => 'Your review — not published',
+                      ReviewStatus.approved => 'Your review',
+                    },
+                  )
+                else if (!_writing)
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _writing = true),
+                    icon: const Icon(LucideIcons.pencil, size: 16),
+                    label: const Text('Write a review'),
+                  )
+                else
+                  _form(user),
+                const SizedBox(height: 16),
+                if (approved.isEmpty && mine == null)
+                  Text(
+                    'No reviews yet. Be the first to share what you think.',
+                    style: AppText.sans(14, color: AppColors.textSecondary),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    ElevatedButton(
-                      onPressed: _submit,
-                      child: const Text('Submit review'),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: () => setState(() => _writing = false),
-                      child: const Text('Cancel'),
-                    ),
-                  ],
-                ),
+                for (final r in approved) _reviewTile(r),
               ],
-            ),
-          ),
-        const SizedBox(height: 16),
-        for (final r in reviews)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: AppColors.primarySoft,
-                      child: Text(
-                        r.name[0].toUpperCase(),
-                        style: AppText.sans(
-                          13,
-                          weight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        '${r.name} • ${r.city}',
-                        style: AppText.sans(13.5, weight: FontWeight.w700),
-                      ),
-                    ),
-                    Text(
-                      r.date,
-                      style: AppText.sans(12, color: AppColors.textSecondary),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    for (var i = 1; i <= 5; i++)
-                      Icon(
-                        i <= r.rating ? Icons.star_rounded : LucideIcons.star,
-                        size: 14,
-                        color: AppColors.accent,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  r.text,
-                  style: AppText.sans(
-                    14,
-                    color: AppColors.textSecondary,
-                    height: 1.55,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+            );
+          },
+        );
+      },
     );
   }
 }

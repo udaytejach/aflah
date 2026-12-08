@@ -162,11 +162,22 @@ class _ProductCardState extends State<ProductCard> {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    StarRating(
-                      rating: p.rating,
-                      count: p.reviewCount,
-                      size: 12,
-                    ),
+                    if (p.hasReviews)
+                      StarRating(
+                        rating: p.rating,
+                        count: p.reviewCount,
+                        size: 12,
+                      )
+                    else
+                      Text(
+                        [
+                          p.brand,
+                          p.subcategory,
+                        ].where((t) => t.isNotEmpty).join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.sans(12, color: AppColors.textSecondary),
+                      ),
                     const SizedBox(height: 10),
                     SizedBox(
                       height: 28,

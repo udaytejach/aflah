@@ -7,144 +7,84 @@ import '../models/order.dart';
 import '../providers/user_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/invoice_buttons.dart';
 
-class TrackOrderScreen extends StatefulWidget {
-  final String? initialOrderId;
-  const TrackOrderScreen({super.key, this.initialOrderId});
-
-  @override
-  State<TrackOrderScreen> createState() => _TrackOrderScreenState();
-}
-
-class _TrackOrderScreenState extends State<TrackOrderScreen> {
-  late final TextEditingController _ctrl = TextEditingController(
-    text: widget.initialOrderId ?? 'AFLAH-84920',
-  );
-  String? _searched;
-  bool _notFound = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _track());
-  }
-
-  // The same page is reused when only the ?id= query changes.
-  @override
-  void didUpdateWidget(covariant TrackOrderScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.initialOrderId != null &&
-        widget.initialOrderId != oldWidget.initialOrderId) {
-      _ctrl.text = widget.initialOrderId!;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _track());
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _track() {
-    final order = context.read<UserProvider>().findOrder(_ctrl.text);
-    setState(() {
-      _searched = order?.id;
-      _notFound = order == null;
-    });
-  }
+/// The signed-in person's orders. Orders still in progress show the full
+/// tracker with the time of each step; delivered and cancelled orders are
+/// listed compactly below, with the invoice once delivered.
+class MyOrdersScreen extends StatelessWidget {
+  /// Order to bring to the top (and open, if it is a past order).
+  final String? highlightId;
+  const MyOrdersScreen({super.key, this.highlightId});
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>();
-    final order = _searched == null ? null : user.findOrder(_searched!);
     final mobile = Breakpoints.isMobile(context);
+    final id = highlightId?.trim().toUpperCase();
+    bool first(Order o) => o.id.toUpperCase() == id;
+    final open = [
+      ...user.orders.where((o) => o.status.isOpen && first(o)),
+      ...user.orders.where((o) => o.status.isOpen && !first(o)),
+    ];
+    final past = user.orders.where((o) => !o.status.isOpen).toList();
+
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Text(text, style: AppText.serif(24)),
+    );
 
     return PageScroll(
       children: [
         Container(
           color: const Color(0xFFF3EFE7),
           padding: EdgeInsets.symmetric(vertical: mobile ? 36 : 56),
-          child: ContentWidth(
+          child: const ContentWidth(
             maxWidth: 900,
-            child: Column(
-              children: [
-                const SectionHeader(
-                  eyebrow: 'Order tracking',
-                  title: 'Track Your Order',
-                  subtitle: 'Enter your AFLAH order ID — you\'ll find it in your confirmation email or Order History.',
-                  center: true,
-                ),
-                const SizedBox(height: 28),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _ctrl,
-                        onSubmitted: (_) => _track(),
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(LucideIcons.package),
-                          hintText: 'e.g. AFLAH-84920',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    ElevatedButton(
-                      onPressed: _track,
-                      child: const Text('Track'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    Text(
-                      'Your orders:',
-                      style: AppText.sans(13, color: AppColors.textSecondary),
-                    ),
-                    for (final o in user.orders.take(4))
-                      ActionChip(
-                        label: Text(o.id),
-                        onPressed: () {
-                          _ctrl.text = o.id;
-                          _track();
-                        },
-                      ),
-                  ],
-                ),
-              ],
+            child: SectionHeader(
+              eyebrow: 'Your account',
+              title: 'My Orders',
+              subtitle:
+                  'Follow orders on their way, and find the invoice for '
+                  'every delivered order.',
+              center: true,
             ),
           ),
         ),
         const SizedBox(height: 40),
         ContentWidth(
           maxWidth: 1000,
-          child: _notFound
-              ? SurfaceCard(
-                  color: AppColors.errorSoft,
-                  child: Row(
-                    children: [
-                      const Icon(
-                        LucideIcons.circleAlert,
-                        color: AppColors.error,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'We couldn\'t find order "${_ctrl.text}". Please check the ID and try again.',
-                          style: AppText.sans(14.5, weight: FontWeight.w600),
-                        ),
-                      ),
-                    ],
-                  ),
+          child: !user.isLoggedIn
+              ? const _LoginPrompt()
+              : !user.ordersLoaded
+              ? const Padding(
+                  padding: EdgeInsets.all(48),
+                  child: Center(child: CircularProgressIndicator()),
                 )
-              : order == null
-              ? const SizedBox(height: 120)
-              : _OrderTracking(order: order),
+              : user.orders.isEmpty
+              ? const _NoOrders()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (open.isNotEmpty) ...[
+                      heading('In progress (${open.length})'),
+                      for (final o in open) ...[
+                        _OrderTracking(order: o),
+                        const SizedBox(height: 28),
+                      ],
+                    ],
+                    if (past.isNotEmpty) ...[
+                      if (open.isNotEmpty) const SizedBox(height: 12),
+                      heading('Past orders'),
+                      for (final o in past)
+                        _PastOrderCard(
+                          key: ValueKey(o.id),
+                          order: o,
+                          expanded: first(o),
+                        ),
+                    ],
+                  ],
+                ),
         ),
         const SizedBox(height: 80),
       ],
@@ -152,6 +92,150 @@ class _TrackOrderScreenState extends State<TrackOrderScreen> {
   }
 }
 
+class _LoginPrompt extends StatelessWidget {
+  const _LoginPrompt();
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      child: Row(
+        children: [
+          const Icon(LucideIcons.lock, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Log in to see your orders.',
+              style: AppText.sans(14.5, weight: FontWeight.w600),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => context.go('/account?next=/my-orders'),
+            child: const Text('Log In'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoOrders extends StatelessWidget {
+  const _NoOrders();
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      child: Column(
+        children: [
+          const Icon(
+            LucideIcons.shoppingBag,
+            size: 36,
+            color: AppColors.primary,
+          ),
+          const SizedBox(height: 12),
+          Text('No orders yet', style: AppText.serif(22)),
+          const SizedBox(height: 6),
+          Text(
+            'Your orders will appear here once you place one.',
+            style: AppText.sans(14, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton(
+            onPressed: () => context.go('/shop'),
+            child: const Text('Start Shopping'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A delivered or cancelled order: summary, with items and the invoice
+/// when opened.
+class _PastOrderCard extends StatelessWidget {
+  final Order order;
+  final bool expanded;
+  const _PastOrderCard({super.key, required this.order, this.expanded = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final cancelled = order.status == OrderStatus.cancelled;
+    final ended = order.timeOf(order.status);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SurfaceCard(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          initiallyExpanded: expanded,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+          childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: Text(
+            '#${order.id}',
+            style: AppText.sans(15.5, weight: FontWeight.w800),
+          ),
+          subtitle: Text(
+            [
+              ended == null
+                  ? 'Ordered ${formatDate(order.placedOn)}'
+                  : '${cancelled ? 'Cancelled' : 'Delivered'} ${formatDate(ended)}',
+              '${order.itemCount} items',
+              qar(order.total),
+            ].join(' • '),
+            style: AppText.sans(13, color: AppColors.textSecondary),
+          ),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: cancelled ? AppColors.errorSoft : AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              order.status.label,
+              style: AppText.sans(
+                12,
+                weight: FontWeight.w700,
+                color: cancelled ? AppColors.error : AppColors.primary,
+              ),
+            ),
+          ),
+          children: [
+            for (final l in order.lines)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    NetImage(
+                      l.imageUrl,
+                      width: 44,
+                      height: 44,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${l.name} (${l.variant}) × ${l.quantity}',
+                        style: AppText.sans(13.5),
+                      ),
+                    ),
+                    Text(
+                      qar(l.total),
+                      style: AppText.sans(13.5, weight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 12),
+            InvoiceButtons(order: order),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An order on its way: tracker with step times, items and delivery details.
 class _OrderTracking extends StatelessWidget {
   final Order order;
   const _OrderTracking({required this.order});
@@ -160,7 +244,7 @@ class _OrderTracking extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = Breakpoints.isDesktop(context);
     final mobile = Breakpoints.isMobile(context);
-    final current = order.status.index;
+    final current = OrderStatus.pipeline.indexOf(order.status);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,7 +265,7 @@ class _OrderTracking extends StatelessWidget {
                     children: [
                       Text('#${order.id}', style: AppText.serif(26)),
                       Text(
-                        'Placed on ${formatDate(order.placedOn)}',
+                        'Placed ${formatDateTime(order.placedOn)}',
                         style: AppText.sans(
                           13.5,
                           color: AppColors.textSecondary,
@@ -195,21 +279,15 @@ class _OrderTracking extends StatelessWidget {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: order.status == OrderStatus.delivered
-                          ? AppColors.primarySoft
-                          : AppColors.accentSoft,
+                      color: AppColors.accentSoft,
                       borderRadius: BorderRadius.circular(30),
                     ),
                     child: Text(
-                      order.status == OrderStatus.delivered
-                          ? 'Delivered'
-                          : 'Arriving by ${formatDate(order.estimatedDelivery)}',
+                      'Arriving by ${formatDate(order.estimatedDelivery)}',
                       style: AppText.sans(
                         13.5,
                         weight: FontWeight.w700,
-                        color: order.status == OrderStatus.delivered
-                            ? AppColors.primary
-                            : AppColors.accent,
+                        color: AppColors.accent,
                       ),
                     ),
                   ),
@@ -217,8 +295,8 @@ class _OrderTracking extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               desktop
-                  ? _HorizontalStepper(current: current)
-                  : _VerticalStepper(current: current),
+                  ? _HorizontalStepper(order: order, current: current)
+                  : _VerticalStepper(order: order, current: current),
             ],
           ),
         ),
@@ -377,6 +455,14 @@ class _OrderTracking extends StatelessWidget {
   );
 }
 
+/// When a reached step happened, e.g. "Mon, 8 Dec, 3:05 PM"; empty for
+/// steps still ahead.
+String _stepTime(Order order, int i, int current) {
+  if (i > current) return '';
+  final t = order.timeOf(OrderStatus.pipeline[i]);
+  return t == null ? '' : formatDateTime(t);
+}
+
 const _stepIcons = [
   LucideIcons.receipt,
   LucideIcons.flaskConical,
@@ -430,12 +516,13 @@ class _StepDot extends StatelessWidget {
 }
 
 class _HorizontalStepper extends StatelessWidget {
+  final Order order;
   final int current;
-  const _HorizontalStepper({required this.current});
+  const _HorizontalStepper({required this.order, required this.current});
 
   @override
   Widget build(BuildContext context) {
-    final steps = OrderStatus.values;
+    const steps = OrderStatus.pipeline;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -480,6 +567,19 @@ class _HorizontalStepper extends StatelessWidget {
                         : AppColors.textSecondary,
                   ),
                 ),
+                if (_stepTime(order, i, current) case final t
+                    when t.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    t,
+                    textAlign: TextAlign.center,
+                    style: AppText.sans(
+                      12,
+                      weight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -498,12 +598,13 @@ class _HorizontalStepper extends StatelessWidget {
 }
 
 class _VerticalStepper extends StatelessWidget {
+  final Order order;
   final int current;
-  const _VerticalStepper({required this.current});
+  const _VerticalStepper({required this.order, required this.current});
 
   @override
   Widget build(BuildContext context) {
-    final steps = OrderStatus.values;
+    const steps = OrderStatus.pipeline;
     return Column(
       children: [
         for (var i = 0; i < steps.length; i++)
@@ -543,6 +644,16 @@ class _VerticalStepper extends StatelessWidget {
                                 : AppColors.textSecondary,
                           ),
                         ),
+                        if (_stepTime(order, i, current) case final t
+                            when t.isNotEmpty)
+                          Text(
+                            t,
+                            style: AppText.sans(
+                              12.5,
+                              weight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         const SizedBox(height: 2),
                         Text(
                           i == current

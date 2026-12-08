@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../data/mock_data.dart';
 import '../models/cart_item.dart';
 import '../providers/cart_provider.dart';
 import '../theme/app_theme.dart';
@@ -150,7 +149,7 @@ class _FreeShippingBar extends StatelessWidget {
                 child: Text.rich(
                   unlocked
                       ? TextSpan(
-                          text: 'You\'ve unlocked FREE shipping!',
+                          text: 'You\'ve unlocked FREE delivery!',
                           style: AppText.sans(
                             13.5,
                             weight: FontWeight.w700,
@@ -172,7 +171,7 @@ class _FreeShippingBar extends StatelessWidget {
                               ),
                             ),
                             TextSpan(
-                              text: ' more for FREE shipping!',
+                              text: ' more for FREE delivery!',
                               style: AppText.sans(13.5),
                             ),
                           ],
@@ -352,14 +351,11 @@ class _CartFooter extends StatelessWidget {
       child: Column(
         children: [
           row('Subtotal', qar(cart.subtotal)),
-          row(
-            'Shipping',
-            cart.hasFreeShipping ? 'FREE' : qar(standardShippingFee),
-          ),
+          row('Delivery', cart.shipping == 0 ? 'FREE' : qar(cart.shipping)),
           const Divider(height: 18),
           row(
             'Total',
-            qar(cart.totalFor()),
+            qar(cart.total),
             bold: true,
             color: AppColors.textPrimary,
           ),

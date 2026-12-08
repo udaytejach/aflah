@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/mock_data.dart';
 import '../models/cart_item.dart';
 import '../models/product.dart';
+import '../services/saved_state_service.dart';
+import '../services/store_settings.dart';
 
 class CartProvider extends ChangeNotifier {
   final Map<String, CartItem> _items = {};
@@ -17,22 +18,26 @@ class CartProvider extends ChangeNotifier {
 
   double get subtotal => _items.values.fold(0.0, (s, i) => s + i.regularTotal);
 
+  /// Current delivery charges from the admin panel. The order re-reads
+  /// them when it is placed.
+  DeliverySettings get _delivery => StoreSettings.instance.delivery;
+
+  double get freeShippingThreshold => _delivery.freeAbove;
+  double get deliveryFee => _delivery.fee;
+
   double get remainingForFreeShipping =>
       (freeShippingThreshold - subtotal).clamp(0, freeShippingThreshold);
 
   bool get hasFreeShipping => subtotal >= freeShippingThreshold;
 
-  double get freeShippingProgress =>
-      (subtotal / freeShippingThreshold).clamp(0.0, 1.0);
+  double get freeShippingProgress => freeShippingThreshold <= 0
+      ? 1
+      : (subtotal / freeShippingThreshold).clamp(0.0, 1.0);
 
-  double shippingFor({bool express = false}) {
-    if (isEmpty) return 0;
-    if (express) return expressShippingFee;
-    return hasFreeShipping ? 0 : standardShippingFee;
-  }
+  /// No taxes: delivery is the only charge on top of the items.
+  double get shipping => isEmpty ? 0 : _delivery.shippingFor(subtotal);
 
-  double totalFor({bool express = false}) =>
-      subtotal + shippingFor(express: express);
+  double get total => subtotal + shipping;
 
   void add(Product product, int variantIndex, {int quantity = 1}) {
     if (product.isOutOfStock) return;
@@ -76,6 +81,33 @@ class CartProvider extends ChangeNotifier {
 
   void clear() {
     _items.clear();
+    notifyListeners();
+  }
+
+  /// The cart as stored: product, size label and quantity per line.
+  List<SavedCartLine> get savedLines => [
+    for (final i in _items.values)
+      (productId: i.product.id, variant: i.variant.label, quantity: i.quantity),
+  ];
+
+  /// Replaces the cart with saved [lines]. Lines whose product or size no
+  /// longer exists, or that are out of stock, are left out.
+  void restore(
+    Iterable<SavedCartLine> lines,
+    Product? Function(String id) findProduct,
+  ) {
+    _items.clear();
+    for (final l in lines) {
+      final p = findProduct(l.productId);
+      if (p == null || p.isOutOfStock) continue;
+      final vi = p.variants.indexWhere((v) => v.label == l.variant);
+      if (vi < 0 || l.quantity <= 0) continue;
+      _items[CartItem.keyFor(p.id, vi)] = CartItem(
+        product: p,
+        variantIndex: vi,
+        quantity: l.quantity,
+      );
+    }
     notifyListeners();
   }
 }

@@ -24,11 +24,12 @@ class _SupportFabState extends State<SupportFab> {
   final _scroll = ScrollController();
 
   static final _quickReplies = {
-    'Where is my order?': 'You can track any order live on the Track Order page. Try AFLAH-84920 — it\'s packed and leaving our facility today!',
-    'Is everything certified organic?': 'Yes! Every product is India Organic / USDA certified, and every batch is lab-tested for 250+ pesticides. Reports are on each product page.',
+    'Where is my order?': 'Log in and open My Orders. Orders on their way show each step with the time it happened; delivered orders have their invoice.',
+    'Which products are organic?': 'Each product shows its range on the product photo: "Organic" or "General Grocery". You can also filter by range in the shop.',
     'How can I contact you?':
         'Email ${ContactInfo.email}, call ${ContactInfo.phone} or mobile ${ContactInfo.mobile}. We\'re happy to help!',
-    'Bulk / corporate gifting': 'Lovely! Our gifting team will reach out within 24 hours. Meanwhile, check our Gourmet & Combos range.',
+    'Bulk / corporate gifting':
+        'Lovely! Our gifting team will reach out within 24 hours.',
   };
 
   @override

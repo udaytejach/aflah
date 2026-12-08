@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -9,20 +9,11 @@ import '../data/mock_data.dart';
 import '../models/order.dart';
 import '../providers/cart_provider.dart';
 import '../providers/user_provider.dart';
+import '../services/order_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 
 const _payments = [
-  (
-    LucideIcons.creditCard,
-    'Credit / Debit Card',
-    'Visa, Mastercard, American Express',
-  ),
-  (
-    LucideIcons.smartphone,
-    'Apple Pay / Google Pay',
-    'Fast, contactless checkout',
-  ),
   (
     LucideIcons.creditCard,
     'Card on Delivery',
@@ -51,9 +42,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _city = TextEditingController();
   final _area = TextEditingController();
   final _zone = TextEditingController();
-  bool _express = false;
   int _payment = 0;
   bool _placing = false;
+
+  /// Save the delivery address to the account after the order is placed.
+  bool _saveAddress = true;
   Order? _placed;
 
   @override
@@ -63,6 +56,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     super.dispose();
   }
+
+  Address _address() => Address(
+    label: 'Delivery',
+    name: _name.text.trim(),
+    phone: _phone.text.trim(),
+    line1: _line1.text.trim(),
+    line2: _line2.text.trim(),
+    city: _city.text.trim(),
+    area: _area.text.trim(),
+    zone: _zone.text.trim(),
+  );
+
+  /// Ticked "save", and not already one of the saved addresses.
+  bool _isNewAddress(UserProvider user) =>
+      _saveAddress && !user.addresses.any(_address().sameAs);
 
   void _fill(Address a) {
     setState(() {
@@ -88,49 +96,45 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final cart = context.read<CartProvider>();
     final user = context.read<UserProvider>();
     setState(() => _placing = true);
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (!mounted) return;
-
-    final now = DateTime.now();
-    final order = Order(
-      id: 'AFLAH-${10000 + Random().nextInt(89999)}',
-      placedOn: now,
-      lines: [
-        for (final i in cart.items)
-          OrderLine(
-            productId: i.product.id,
-            name: i.product.name,
-            variant: i.variant.label,
-            quantity: i.quantity,
-            unitPrice: i.variant.price,
-            imageUrl: i.product.images.first,
-          ),
-      ],
-      subtotal: cart.subtotal,
-      shipping: cart.shippingFor(express: _express),
-      total: cart.totalFor(express: _express),
-      status: OrderStatus.placed,
-      address: Address(
-        label: 'Delivery',
-        name: _name.text.trim(),
-        phone: _phone.text.trim(),
-        line1: _line1.text.trim(),
-        line2: _line2.text.trim(),
-        city: _city.text.trim(),
-        area: _area.text.trim(),
-        zone: _zone.text.trim(),
-      ),
-      deliveryMethod: _express ? 'Express Same-Day' : 'Standard Free Delivery',
-      paymentMethod: _payments[_payment].$2,
-      estimatedDelivery: now.add(Duration(days: _express ? 0 : 3)),
-    );
-
-    user.addOrder(order);
-    cart.clear();
-    setState(() {
-      _placing = false;
-      _placed = order;
-    });
+    try {
+      final order = await user.placeOrder(
+        lines: [
+          for (final i in cart.items)
+            OrderLine(
+              productId: i.product.id,
+              name: i.product.name,
+              variant: i.variant.label,
+              sku: i.variant.sku,
+              quantity: i.quantity,
+              unitPrice: i.variant.price,
+              imageUrl: i.product.images.first,
+            ),
+        ],
+        address: _address(),
+        paymentMethod: _payments[_payment].$2,
+      );
+      // The order stands even if saving the address fails.
+      if (_isNewAddress(user)) {
+        final saved = user.addresses.isEmpty ? 'Home' : 'Other';
+        unawaited(user.addAddress(_address().copyWith(label: saved)));
+      }
+      if (!mounted) return;
+      cart.clear();
+      setState(() {
+        _placing = false;
+        _placed = order;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _placing = false);
+      showToast(
+        context,
+        e is OrderFailure
+            ? e.message
+            : 'Your order could not be placed. Please try again.',
+        icon: LucideIcons.circleAlert,
+      );
+    }
   }
 
   @override
@@ -139,6 +143,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     final cart = context.watch<CartProvider>();
     if (cart.isEmpty) return const _EmptyCheckout();
+    if (!context.watch<UserProvider>().isLoggedIn) {
+      return const _LoginToCheckout();
+    }
 
     final desktop = Breakpoints.isDesktop(context);
     final form = _form(context);
@@ -314,6 +321,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   ),
                   const SizedBox.shrink(),
                 ),
+                if (!user.addresses.any(_address().sameAs))
+                  CheckboxListTile(
+                    value: _saveAddress,
+                    onChanged: (v) => setState(() => _saveAddress = v ?? false),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(
+                      'Save this address to my account',
+                      style: AppText.sans(13.5),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -322,31 +341,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _StepCard(
             step: 2,
             title: 'Delivery Method',
-            child: Column(
-              children: [
-                _OptionTile(
-                  selected: !_express,
-                  icon: LucideIcons.truck,
-                  title: 'Standard Free Delivery',
-                  subtitle: cart.hasFreeShipping
-                      ? '2–4 business days • FREE on this order'
-                      : '2–4 business days • ${qar(standardShippingFee, decimals: false)} (free above ${qar(freeShippingThreshold, decimals: false)})',
-                  trailing: cart.hasFreeShipping
-                      ? 'FREE'
-                      : qar(standardShippingFee),
-                  onTap: () => setState(() => _express = false),
-                ),
-                const SizedBox(height: 10),
-                _OptionTile(
-                  selected: _express,
-                  icon: LucideIcons.zap,
-                  title: 'Express Same-Day',
-                  subtitle:
-                      'Order before 2 PM • Doha, Lusail, Al Wakrah, Al Rayyan',
-                  trailing: qar(expressShippingFee),
-                  onTap: () => setState(() => _express = true),
-                ),
-              ],
+            child: _OptionTile(
+              selected: true,
+              icon: LucideIcons.truck,
+              title: 'Home Delivery',
+              subtitle: cart.hasFreeShipping
+                  ? '2–4 business days • FREE on this order'
+                  : '2–4 business days • ${qar(cart.deliveryFee, decimals: false)} '
+                        '(free on orders of ${qar(cart.freeShippingThreshold, decimals: false)} or more)',
+              trailing: cart.hasFreeShipping ? 'FREE' : qar(cart.deliveryFee),
+              onTap: () {},
             ),
           ),
           const SizedBox(height: 18),
@@ -386,78 +390,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
       child: child,
     );
-    switch (i) {
-      case 0:
-        return box(
-          Column(
-            children: [
-              const TextField(
-                decoration: InputDecoration(
-                  labelText: 'Card number',
-                  hintText: '4111 1111 1111 1111',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: const [
-                  Expanded(
-                    child: TextField(
-                      decoration: InputDecoration(labelText: 'MM / YY'),
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      decoration: InputDecoration(labelText: 'CVV'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Demo only — card details are never stored or charged.',
-                style: AppText.sans(12, color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-        );
-      case 1:
-        return box(
-          Text(
-            'You\'ll confirm with Apple Pay or Google Pay after placing the order. (Simulated — no real payment is taken.)',
-            style: AppText.sans(
-              13,
-              color: AppColors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-        );
-      case 2:
-        return box(
-          Text(
-            'Our driver carries a card machine — Visa, Mastercard and NAPS debit cards accepted.',
-            style: AppText.sans(
-              13,
-              color: AppColors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-        );
-      default:
-        return box(
-          Text(
-            'Please keep exact change in QAR handy. Card on delivery is also available.',
-            style: AppText.sans(13, color: AppColors.textSecondary),
-          ),
-        );
-    }
+    return box(
+      Text(
+        i == 0
+            ? 'Our driver carries a card machine — Visa, Mastercard and NAPS debit cards accepted.'
+            : 'Please keep exact change in QAR handy. Card on delivery is also available.',
+        style: AppText.sans(13, color: AppColors.textSecondary, height: 1.5),
+      ),
+    );
   }
 
   // ------------------------------------------------------------- Summary ----
 
   Widget _summary(BuildContext context, CartProvider cart) {
-    final total = cart.totalFor(express: _express);
-    final shipping = cart.shippingFor(express: _express);
+    final total = cart.total;
+    final shipping = cart.shipping;
 
     Widget row(String l, String v, {Color? color, bool bold = false}) =>
         Padding(
@@ -558,15 +505,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         const Divider(height: 24),
         const SizedBox(height: 12),
         row('Subtotal (${cart.count} items)', qar(cart.subtotal)),
-        row(
-          _express ? 'Express Same-Day delivery' : 'Standard delivery',
-          shipping == 0 ? 'FREE' : qar(shipping),
-        ),
+        row('Delivery', shipping == 0 ? 'FREE' : qar(shipping)),
         const Divider(height: 24),
         row('Total', qar(total), bold: true),
         const SizedBox(height: 4),
         Text(
-          'All prices in Qatari Riyals. No hidden charges.',
+          'All prices in Qatari Riyals. No taxes or hidden charges.',
           style: AppText.sans(12, color: AppColors.textSecondary),
         ),
         const SizedBox(height: 20),
@@ -598,7 +542,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
             const SizedBox(width: 6),
             Text(
-              'Prototype checkout — no real payment',
+              'You pay when your order is delivered',
               style: AppText.sans(12, color: AppColors.textSecondary),
             ),
           ],
@@ -768,6 +712,46 @@ class _EmptyCheckout extends StatelessWidget {
   }
 }
 
+class _LoginToCheckout extends StatelessWidget {
+  const _LoginToCheckout();
+
+  @override
+  Widget build(BuildContext context) {
+    return PageScroll(
+      children: [
+        const SizedBox(height: 80),
+        ContentWidth(
+          maxWidth: 560,
+          child: Column(
+            children: [
+              const Icon(LucideIcons.lock, size: 52, color: AppColors.primary),
+              const SizedBox(height: 16),
+              Text(
+                'Log in to place your order',
+                textAlign: TextAlign.center,
+                style: AppText.serif(30),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your cart is saved. Log in or create an account, and we will '
+                'bring you back here.',
+                textAlign: TextAlign.center,
+                style: AppText.sans(15, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: () => context.go('/account?next=/checkout'),
+                child: const Text('Log In or Sign Up'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 100),
+      ],
+    );
+  }
+}
+
 class _Confirmation extends StatelessWidget {
   final Order order;
   const _Confirmation({required this.order});
@@ -854,12 +838,13 @@ class _Confirmation extends StatelessWidget {
                         ),
                       ),
                     const Divider(height: 24),
+                    _row('Subtotal', qar(order.subtotal), null),
                     _row(
-                      'Shipping',
+                      'Delivery',
                       order.shipping == 0 ? 'FREE' : qar(order.shipping),
                       null,
                     ),
-                    _row('Paid via', order.paymentMethod, null),
+                    _row('Payment', order.paymentMethod, null),
                     const SizedBox(height: 6),
                     Row(
                       children: [
@@ -884,9 +869,9 @@ class _Confirmation extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   ElevatedButton.icon(
-                    onPressed: () => context.go('/track-order?id=${order.id}'),
-                    icon: const Icon(LucideIcons.truck, size: 18),
-                    label: const Text('Track This Order'),
+                    onPressed: () => context.go('/my-orders?id=${order.id}'),
+                    icon: const Icon(LucideIcons.package, size: 18),
+                    label: const Text('View My Orders'),
                   ),
                   OutlinedButton(
                     onPressed: () => context.go('/shop'),

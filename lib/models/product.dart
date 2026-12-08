@@ -10,69 +10,79 @@ class ProductVariant {
   });
 }
 
+enum ReviewStatus {
+  pending,
+  approved,
+  rejected;
+
+  static ReviewStatus parse(Object? v) =>
+      values.firstWhere((s) => s.name == v, orElse: () => pending);
+}
+
 class Review {
+  /// The reviewer's account; one review per person per product.
+  final String uid;
   final String name;
   final String city;
   final double rating;
   final String text;
-  final String date;
+  final DateTime? createdAt;
+  final ReviewStatus status;
 
   const Review({
+    this.uid = '',
     required this.name,
     required this.city,
     required this.rating,
     required this.text,
-    required this.date,
-  });
-}
-
-class FarmOrigin {
-  final String region;
-  final String batch;
-  final String harvested;
-
-  const FarmOrigin({
-    required this.region,
-    required this.batch,
-    required this.harvested,
+    this.createdAt,
+    this.status = ReviewStatus.approved,
   });
 }
 
 class Product {
   final String id;
   final String name;
+  final String brand;
+
+  /// "Organic" or "General Grocery".
+  final String subcategory;
   final String categoryId;
   final String shortDescription;
   final String description;
+
+  /// Where it is grown or made. Empty when not known.
+  final String region;
   final String ingredients;
   final Map<String, String> nutrition;
   final List<String> images;
   final List<ProductVariant> variants;
   final double rating;
-  int reviewCount;
+
+  /// From approved reviews, kept on the product by the admin panel.
+  final int reviewCount;
   final String? badge; // Best Seller, New Launch, Low GI
   final bool isOutOfStock;
   final bool isBestseller;
-  final List<String> tags; // Gluten-Free, Cold-Pressed, Zero Preservatives
-  final FarmOrigin origin;
+  final List<String> tags; // Organic, Cold-Pressed
   final List<String> labTests;
-  final List<Review> reviews;
 
   Product({
     required this.id,
     required this.name,
+    this.brand = '',
+    this.subcategory = '',
     required this.categoryId,
     required this.shortDescription,
-    required this.description,
-    required this.ingredients,
-    required this.nutrition,
+    this.description = '',
+    this.region = '',
+    this.ingredients = '',
+    this.nutrition = const {},
     required this.images,
     required this.variants,
-    required this.rating,
-    required this.reviewCount,
-    required this.origin,
-    required this.labTests,
-    required this.reviews,
+    this.rating = 0,
+    this.reviewCount = 0,
+    this.labTests = const [],
     this.badge,
     this.isOutOfStock = false,
     this.isBestseller = false,
@@ -81,4 +91,5 @@ class Product {
 
   double get basePrice => variants.first.price;
   String get displayBadge => isOutOfStock ? 'Out of Stock' : (badge ?? '');
+  bool get hasReviews => reviewCount > 0;
 }

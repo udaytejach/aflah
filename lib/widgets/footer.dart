@@ -6,36 +6,8 @@ import '../data/mock_data.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 
-class AppFooter extends StatefulWidget {
+class AppFooter extends StatelessWidget {
   const AppFooter({super.key});
-
-  @override
-  State<AppFooter> createState() => _AppFooterState();
-}
-
-class _AppFooterState extends State<AppFooter> {
-  final _email = TextEditingController();
-  bool _subscribed = false;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
-
-  void _subscribe() {
-    final v = _email.text.trim();
-    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v)) {
-      showToast(
-        context,
-        'Please enter a valid email address',
-        icon: LucideIcons.circleAlert,
-      );
-      return;
-    }
-    setState(() => _subscribed = true);
-    showToast(context, 'Welcome to the AFLAH family! Check $v for 10% off.');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,58 +27,6 @@ class _AppFooterState extends State<AppFooter> {
             height: 1.6,
           ),
         ),
-        const SizedBox(height: 18),
-        Text(
-          'Stay in the loop',
-          style: AppText.sans(14, weight: FontWeight.w700, color: Colors.white),
-        ),
-        const SizedBox(height: 10),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: _subscribed
-              ? Row(
-                  key: const ValueKey('done'),
-                  children: [
-                    const Icon(
-                      LucideIcons.circleCheck,
-                      color: AppColors.goldSoft,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      'You\'re subscribed. Fresh harvest news coming soon!',
-                      style: AppText.sans(13, color: AppColors.goldSoft),
-                    ),
-                  ],
-                )
-              : Row(
-                  key: const ValueKey('form'),
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _email,
-                        onSubmitted: (_) => _subscribe(),
-                        style: AppText.sans(14),
-                        decoration: const InputDecoration(
-                          hintText: 'Your email address',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.accent,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 15,
-                        ),
-                      ),
-                      onPressed: _subscribe,
-                      child: const Text('Subscribe'),
-                    ),
-                  ],
-                ),
-        ),
       ],
     );
 
@@ -115,7 +35,7 @@ class _AppFooterState extends State<AppFooter> {
         title: 'Quick Links',
         links: [
           ('Shop All', '/shop'),
-          ('Track Order', '/track-order'),
+          ('My Orders', '/my-orders'),
           ('My Account', '/account'),
         ],
       ),
@@ -133,15 +53,6 @@ class _AppFooterState extends State<AppFooter> {
           _contact(LucideIcons.mail, ContactInfo.email),
           _contact(LucideIcons.phone, 'Tel: ${ContactInfo.phone}'),
           _contact(LucideIcons.smartphone, 'Mobile: ${ContactInfo.mobile}'),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _social(LucideIcons.camera),
-              _social(LucideIcons.thumbsUp),
-              _social(LucideIcons.circlePlay),
-              _social(LucideIcons.briefcase),
-            ],
-          ),
         ],
       ),
     ];
@@ -235,19 +146,6 @@ class _AppFooterState extends State<AppFooter> {
           ),
         ),
       ],
-    ),
-  );
-
-  Widget _social(IconData icon) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      shape: const CircleBorder(),
-      child: IconButton(
-        onPressed: () =>
-            showToast(context, 'Social links are simulated in this prototype'),
-        icon: Icon(icon, color: Colors.white, size: 18),
-      ),
     ),
   );
 }

@@ -10,6 +10,8 @@ import '../providers/shop_provider.dart';
 import '../providers/user_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/invoice_buttons.dart';
+import '../widgets/address_dialog.dart';
 import '../widgets/product_card.dart';
 
 const _tabs = [
@@ -97,15 +99,48 @@ class _AccountScreenState extends State<AccountScreen> {
                 style: AppText.serif(desktop ? 32 : 26),
               ),
               const SizedBox(height: 4),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      user.email,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.sans(13, color: AppColors.textSecondary),
-                    ),
+                  Text(
+                    user.email,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.sans(13, color: AppColors.textSecondary),
                   ),
+                  if (user.isBusiness)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentSoft,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.briefcase,
+                            size: 13,
+                            color: AppColors.accent,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            user.businessName.isEmpty
+                                ? 'Business account'
+                                : 'Business · ${user.businessName}',
+                            style: AppText.sans(
+                              12,
+                              weight: FontWeight.w700,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -201,9 +236,9 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  void _logout(UserProvider user) {
-    user.logout();
-    showToast(context, 'You\'ve been logged out');
+  Future<void> _logout(UserProvider user) async {
+    await user.logout();
+    if (mounted) showToast(context, 'You\'ve been logged out');
   }
 
   Widget _sideTab(int i) {
@@ -245,36 +280,84 @@ class _AuthCardState extends State<_AuthCard> {
   bool _register = false;
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
+  bool _obscure = true;
+  late String? _error = context.read<UserProvider>().signedOutReason;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _phone.dispose();
     _password.dispose();
     super.dispose();
   }
 
-  void _submit() {
+  /// After logging in, go to the home page. This card is usually gone by
+  /// the time the login call returns, so the router is captured first.
+  void _goHome(GoRouter router, String message, [String? next]) {
+    // Only same-site paths, e.g. /checkout.
+    final safe = next != null && next.startsWith('/') && !next.startsWith('//');
+    router.go(safe ? next : '/');
+    final ctx = router.routerDelegate.navigatorKey.currentContext;
+    if (ctx != null) showToast(ctx, message);
+  }
+
+  Future<void> _submit() async {
+    final user = context.read<UserProvider>();
+    final router = GoRouter.of(context);
+    final next = GoRouterState.of(context).uri.queryParameters['next'];
+    final register = _register;
+    if (user.busy) return;
     final email = _email.text.trim();
-    if (!email.contains('@') || _password.text.length < 4) {
-      showToast(
-        context,
-        'Enter a valid email and a password (4+ characters)',
-        icon: LucideIcons.circleAlert,
-      );
-      return;
+    String? err;
+    if (_register && _name.text.trim().isEmpty) {
+      err = 'Enter your full name';
+    } else if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      err = 'Enter a valid email address';
+    } else if (_password.text.length < (_register ? 6 : 1)) {
+      err = _register
+          ? 'Choose a password with at least 6 characters'
+          : 'Enter your password';
     }
-    context.read<UserProvider>().login(email: email, name: _name.text);
-    showToast(
-      context,
-      _register ? 'Account created. Welcome to AFLAH!' : 'Welcome back!',
-    );
+    if (err == null) {
+      setState(() => _error = null);
+      err = _register
+          ? await user.register(
+              name: _name.text,
+              email: email,
+              phone: _phone.text,
+              password: _password.text,
+            )
+          : await user.login(email, _password.text);
+    }
+    if (err == null) {
+      _goHome(
+        router,
+        register ? 'Account created. Welcome to AFLAH!' : 'Welcome back!',
+        next,
+      );
+    } else if (mounted) {
+      setState(() => _error = err);
+    }
+  }
+
+  Future<void> _demo() async {
+    final router = GoRouter.of(context);
+    final next = GoRouterState.of(context).uri.queryParameters['next'];
+    final err = await context.read<UserProvider>().loginDemo();
+    if (err == null) {
+      _goHome(router, 'Logged in as Demo User', next);
+    } else if (mounted) {
+      setState(() => _error = err);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final mobile = Breakpoints.isMobile(context);
+    final busy = context.watch<UserProvider>().busy;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: mobile ? 32 : 64),
       child: ContentWidth(
@@ -295,7 +378,8 @@ class _AuthCardState extends State<_AuthCard> {
               Text(
                 _register
                     ? 'Track orders, save addresses and build your wishlist.'
-                    : 'Log in to see your orders, wishlist and saved addresses.',
+                    : 'Customers and business owners log in here to shop, '
+                          'track orders and manage their account.',
                 textAlign: TextAlign.center,
                 style: AppText.sans(14, color: AppColors.textSecondary),
               ),
@@ -305,10 +389,7 @@ class _AuthCardState extends State<_AuthCard> {
                   backgroundColor: AppColors.accent,
                   padding: const EdgeInsets.symmetric(vertical: 18),
                 ),
-                onPressed: () {
-                  context.read<UserProvider>().loginDemo();
-                  showToast(context, 'Logged in as Demo User');
-                },
+                onPressed: busy ? null : _demo,
                 icon: const Icon(LucideIcons.zap, size: 18),
                 label: const Text('Continue as Demo User'),
               ),
@@ -330,30 +411,79 @@ class _AuthCardState extends State<_AuthCard> {
               if (_register) ...[
                 TextField(
                   controller: _name,
+                  enabled: !busy,
                   decoration: const InputDecoration(labelText: 'Full name'),
                 ),
                 const SizedBox(height: 12),
               ],
               TextField(
                 controller: _email,
+                enabled: !busy,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Email'),
               ),
+              if (_register) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _phone,
+                  enabled: !busy,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Mobile number (optional)',
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _password,
-                obscureText: true,
+                enabled: !busy,
+                obscureText: _obscure,
                 onSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(labelText: 'Password'),
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  suffixIcon: IconButton(
+                    tooltip: _obscure ? 'Show password' : 'Hide password',
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                    icon: Icon(
+                      _obscure ? LucideIcons.eye : LucideIcons.eyeOff,
+                      size: 18,
+                    ),
+                  ),
+                ),
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: AppText.sans(13, color: AppColors.error)),
+              ],
               const SizedBox(height: 18),
               ElevatedButton(
-                onPressed: _submit,
-                child: Text(_register ? 'Create Account' : 'Log In'),
+                onPressed: busy ? null : _submit,
+                child: busy
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(_register ? 'Create Account' : 'Log In'),
               ),
+              if (!_register) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Business owner? Use the login AFLAH shared with you.',
+                  textAlign: TextAlign.center,
+                  style: AppText.sans(12.5, color: AppColors.textSecondary),
+                ),
+              ],
               const SizedBox(height: 10),
               TextButton(
-                onPressed: () => setState(() => _register = !_register),
+                onPressed: busy
+                    ? null
+                    : () => setState(() {
+                        _register = !_register;
+                        _error = null;
+                      }),
                 child: Text(
                   _register
                       ? 'Already have an account? Log in'
@@ -435,7 +565,11 @@ class _ProfileTabState extends State<_ProfileTab> {
           const SizedBox(height: 12),
           TextField(
             controller: _email,
-            decoration: const InputDecoration(labelText: 'Email'),
+            readOnly: true,
+            decoration: const InputDecoration(
+              labelText: 'Email',
+              helperText: 'Your login email can\'t be changed here.',
+            ),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -444,14 +578,22 @@ class _ProfileTabState extends State<_ProfileTab> {
           ),
           const SizedBox(height: 20),
           ElevatedButton(
-            onPressed: () {
-              user.updateProfile(
-                name: _name.text.trim().isEmpty ? user.name : _name.text.trim(),
-                email: _email.text.trim(),
-                phone: _phone.text.trim(),
-              );
-              showToast(context, 'Profile updated');
-            },
+            onPressed: user.busy
+                ? null
+                : () async {
+                    final err = await user.updateProfile(
+                      name: _name.text.trim().isEmpty
+                          ? user.name
+                          : _name.text.trim(),
+                      phone: _phone.text.trim(),
+                    );
+                    if (!context.mounted) return;
+                    showToast(
+                      context,
+                      err ?? 'Profile updated',
+                      icon: err == null ? null : LucideIcons.circleAlert,
+                    );
+                  },
             child: const Text('Save changes'),
           ),
           const SizedBox(height: 28),
@@ -494,6 +636,54 @@ class _ProfileTabState extends State<_ProfileTab> {
 class _AddressesTab extends StatelessWidget {
   const _AddressesTab();
 
+  Future<void> _edit(BuildContext context, [Address? a]) async {
+    final user = context.read<UserProvider>();
+    final result = await showAddressDialog(
+      context,
+      initial: a,
+      name: user.name,
+      phone: user.phone,
+    );
+    if (result == null || !context.mounted) return;
+    final err = a == null
+        ? await user.addAddress(result)
+        : await user.updateAddress(result);
+    if (!context.mounted) return;
+    showToast(
+      context,
+      err ?? (a == null ? 'Address saved' : 'Address updated'),
+      icon: err == null ? null : LucideIcons.circleAlert,
+    );
+  }
+
+  Future<void> _remove(BuildContext context, Address a) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove "${a.label}"?', style: AppText.serif(22)),
+        content: Text(a.oneLine, style: AppText.sans(14)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final err = await context.read<UserProvider>().removeAddress(a);
+    if (!context.mounted) return;
+    showToast(
+      context,
+      err ?? 'Address removed',
+      icon: err == null ? null : LucideIcons.circleAlert,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<UserProvider>();
@@ -504,154 +694,107 @@ class _AddressesTab extends StatelessWidget {
           children: [
             Expanded(child: Text('Saved Addresses', style: AppText.serif(24))),
             ElevatedButton.icon(
-              onPressed: () => _addAddress(context),
+              onPressed: () => _edit(context),
               icon: const Icon(LucideIcons.plus, size: 16),
               label: const Text('Add new'),
             ),
           ],
         ),
         const SizedBox(height: 16),
-        ResponsiveWrap(
-          mobile: 1,
-          tablet: 2,
-          desktop: 2,
-          spacing: 16,
-          runSpacing: 16,
-          children: [
-            for (final a in user.addresses)
-              SurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          a.label == 'Office'
-                              ? LucideIcons.store
-                              : LucideIcons.house,
-                          color: AppColors.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          a.label,
-                          style: AppText.sans(15, weight: FontWeight.w800),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          tooltip: 'Remove',
-                          onPressed: () => user.removeAddress(a),
-                          icon: const Icon(
-                            LucideIcons.trash2,
-                            size: 18,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      a.name,
-                      style: AppText.sans(14, weight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      a.oneLine,
-                      style: AppText.sans(
-                        13.5,
-                        color: AppColors.textSecondary,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      a.phone,
-                      style: AppText.sans(13.5, color: AppColors.textSecondary),
-                    ),
-                  ],
+        if (user.addresses.isEmpty)
+          SurfaceCard(
+            child: Row(
+              children: [
+                const Icon(LucideIcons.mapPin, color: AppColors.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'No saved addresses yet. Add one here, or save the '
+                    'address you use at checkout.',
+                    style: AppText.sans(14, color: AppColors.textSecondary),
+                  ),
                 ),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Future<void> _addAddress(BuildContext context) async {
-    final label = TextEditingController(text: 'Home');
-    final line1 = TextEditingController();
-    final city = TextEditingController();
-    final area = TextEditingController();
-    final zone = TextEditingController();
-    final user = context.read<UserProvider>();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Add address', style: AppText.serif(24)),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+              ],
+            ),
+          )
+        else
+          ResponsiveWrap(
+            mobile: 1,
+            tablet: 2,
+            desktop: 2,
+            spacing: 16,
+            runSpacing: 16,
             children: [
-              TextField(
-                controller: label,
-                decoration: const InputDecoration(
-                  labelText: 'Label (Home, Office…)',
+              for (final a in user.addresses)
+                SurfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            a.label.toLowerCase() == 'office'
+                                ? LucideIcons.store
+                                : LucideIcons.house,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              a.label,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.sans(15, weight: FontWeight.w800),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit',
+                            onPressed: () => _edit(context, a),
+                            icon: const Icon(
+                              LucideIcons.pencil,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove',
+                            onPressed: () => _remove(context, a),
+                            icon: const Icon(
+                              LucideIcons.trash2,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        a.name,
+                        style: AppText.sans(14, weight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        a.oneLine,
+                        style: AppText.sans(
+                          13.5,
+                          color: AppColors.textSecondary,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        a.phone,
+                        style: AppText.sans(
+                          13.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: line1,
-                decoration: const InputDecoration(
-                  labelText: 'Building / Villa no., Street no.',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: area,
-                decoration: const InputDecoration(labelText: 'Area'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: zone,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Zone no.'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: city,
-                decoration: const InputDecoration(labelText: 'City'),
-              ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      ],
     );
-    if (saved == true && line1.text.trim().isNotEmpty) {
-      user.addAddress(
-        Address(
-          label: label.text.trim().isEmpty ? 'Other' : label.text.trim(),
-          name: user.name,
-          phone: user.phone,
-          line1: line1.text.trim(),
-          city: city.text.trim(),
-          area: area.text.trim(),
-          zone: zone.text.trim(),
-        ),
-      );
-    }
-    for (final c in [label, line1, city, area, zone]) {
-      c.dispose();
-    }
   }
 }
 
@@ -742,9 +885,9 @@ class _OrderCard extends StatelessWidget {
               runSpacing: 10,
               children: [
                 ElevatedButton.icon(
-                  onPressed: () => context.go('/track-order?id=${order.id}'),
-                  icon: const Icon(LucideIcons.truck, size: 16),
-                  label: const Text('Track Order'),
+                  onPressed: () => context.go('/my-orders?id=${order.id}'),
+                  icon: const Icon(LucideIcons.package, size: 16),
+                  label: const Text('View in My Orders'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () {
@@ -761,6 +904,7 @@ class _OrderCard extends StatelessWidget {
                   icon: const Icon(LucideIcons.rotateCcw, size: 16),
                   label: const Text('Reorder'),
                 ),
+                InvoiceButtons(order: order),
               ],
             ),
           ],

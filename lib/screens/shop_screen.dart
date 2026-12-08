@@ -4,22 +4,48 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../data/mock_data.dart';
+import '../models/category.dart' show subcategorySlug;
 import '../providers/shop_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/product_card.dart';
 
+/// Every sub-category used in the visible catalog, in category order.
+List<String> get allSubcategories => {
+  for (final c in categories) ...c.subcategories,
+  for (final p in products)
+    if (p.subcategory.isNotEmpty) p.subcategory,
+}.toList();
+
+/// Link to the shop for a category and sub-category (both optional).
+String shopLink(String? categoryId, String? subSlug) {
+  final path = categoryId == null ? '/shop' : '/shop/$categoryId';
+  return subSlug == null ? path : '$path?sub=$subSlug';
+}
+
 class ShopScreen extends StatelessWidget {
   final String? categoryId;
   final String? query;
 
-  const ShopScreen({super.key, this.categoryId, this.query});
+  /// Slug from `?sub=`, e.g. `general-grocery`.
+  final String? subcategory;
+
+  const ShopScreen({super.key, this.categoryId, this.query, this.subcategory});
 
   @override
   Widget build(BuildContext context) {
     final shop = context.watch<ShopProvider>();
     final category = categoryById(categoryId);
-    final results = shop.filtered(categoryId: category?.id, query: query);
+    final subs = category?.subcategories ?? allSubcategories;
+    final sub = [
+      for (final s in subs)
+        if (subcategorySlug(s) == subcategory) s,
+    ].firstOrNull;
+    final results = shop.filtered(
+      categoryId: category?.id,
+      subcategory: sub == null ? null : subcategorySlug(sub),
+      query: query,
+    );
     final desktop = Breakpoints.isDesktop(context);
     final hasQuery = query != null && query!.trim().isNotEmpty;
 
@@ -36,7 +62,7 @@ class ShopScreen extends StatelessWidget {
                 _Breadcrumbs(category: category?.name),
                 const SizedBox(height: 12),
                 Text(
-                  category?.name ?? 'All Products',
+                  [category?.name ?? 'All Products', ?sub].join(' · '),
                   style: AppText.serif(
                     Breakpoints.value(
                       context,
@@ -48,7 +74,7 @@ class ShopScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  category?.description ?? 'Every product certified organic, lab-tested and traceable to the farm.',
+                  category?.description ?? 'Organic and everyday pantry staples, delivered across Qatar.',
                   style: AppText.sans(15, color: AppColors.textSecondary),
                 ),
               ],
@@ -86,6 +112,42 @@ class ShopScreen extends StatelessWidget {
             ),
           ),
         ),
+        // Sub-category pills, when there is a choice
+        if (subs.length > 1)
+          Container(
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(bottom: BorderSide(color: AppColors.border)),
+            ),
+            child: SizedBox(
+              height: 56,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(
+                  horizontal: Breakpoints.hPadding(context),
+                  vertical: 10,
+                ),
+                children: [
+                  _CategoryPill(
+                    label: 'All ${category?.shortName ?? 'ranges'}',
+                    selected: sub == null,
+                    onTap: () => context.go(shopLink(category?.id, null)),
+                  ),
+                  for (final s in subs)
+                    _CategoryPill(
+                      label: s,
+                      icon: s == 'Organic'
+                          ? LucideIcons.leaf
+                          : LucideIcons.shoppingBasket,
+                      selected: sub == s,
+                      onTap: () => context.go(
+                        shopLink(category?.id, subcategorySlug(s)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         const SizedBox(height: 28),
         ContentWidth(
           child: Row(
@@ -366,9 +428,23 @@ class FilterPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final shop = context.watch<ShopProvider>();
 
+    // Read from the router so this also works inside the filter sheet.
+    final currentSub = GoRouter.of(context)
+        .routerDelegate
+        .currentConfiguration
+        .uri
+        .queryParameters['sub'];
+    final subs =
+        categoryById(currentCategory)?.subcategories ?? allSubcategories;
+
     void goCategory(String? id) {
       onNavigate?.call();
       context.go(id == null ? '/shop' : '/shop/$id');
+    }
+
+    void goSub(String? slug) {
+      onNavigate?.call();
+      context.go(shopLink(currentCategory, slug));
     }
 
     Widget title(String t) => Padding(
@@ -401,6 +477,16 @@ class FilterPanel extends StatelessWidget {
         ),
         for (final c in categories)
           _radioRow(c.name, currentCategory == c.id, () => goCategory(c.id)),
+        if (subs.length > 1) ...[
+          title('Range'),
+          _radioRow('All ranges', currentSub == null, () => goSub(null)),
+          for (final s in subs)
+            _radioRow(
+              s,
+              currentSub == subcategorySlug(s),
+              () => goSub(subcategorySlug(s)),
+            ),
+        ],
         title('Price range'),
         RangeSlider(
           values: shop.priceRange,

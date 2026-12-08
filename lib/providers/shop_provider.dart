@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../data/mock_data.dart';
+import '../models/category.dart' show subcategorySlug;
 import '../models/product.dart';
 
 enum SortOption {
@@ -13,7 +15,7 @@ enum SortOption {
   const SortOption(this.label);
 }
 
-const dietaryTags = ['Gluten-Free', 'Cold-Pressed', 'Zero Preservatives'];
+const dietaryTags = ['Organic', 'Cold-Pressed'];
 const double maxPriceFilter = 200;
 
 class ShopProvider extends ChangeNotifier {
@@ -24,6 +26,15 @@ class ShopProvider extends ChangeNotifier {
   bool isWishlisted(String id) => _wishlist.contains(id);
   List<Product> get wishlistProducts =>
       products.where((p) => _wishlist.contains(p.id)).toList();
+
+  /// Replaces the wishlist, e.g. with the one saved on the account.
+  void setWishlist(Set<String> ids) {
+    if (setEquals(ids, _wishlist)) return;
+    _wishlist
+      ..clear()
+      ..addAll(ids);
+    notifyListeners();
+  }
 
   /// Toggles and returns the new saved state.
   bool toggleWishlist(String id) {
@@ -84,12 +95,23 @@ class ShopProvider extends ChangeNotifier {
     }).toList();
   }
 
-  List<Product> filtered({String? categoryId, String? query}) {
+  /// [subcategory] is a slug, as in the `?sub=` link (see
+  /// [subcategorySlug]).
+  List<Product> filtered({
+    String? categoryId,
+    String? subcategory,
+    String? query,
+  }) {
     var list = (query != null && query.trim().isNotEmpty)
         ? search(query)
         : List<Product>.from(products);
     if (categoryId != null) {
       list = list.where((p) => p.categoryId == categoryId).toList();
+    }
+    if (subcategory != null) {
+      list = list
+          .where((p) => subcategorySlug(p.subcategory) == subcategory)
+          .toList();
     }
     list = list
         .where(
@@ -103,35 +125,33 @@ class ShopProvider extends ChangeNotifier {
           .where((p) => selectedTags.every((t) => p.tags.contains(t)))
           .toList();
     }
+    // Ties keep the catalog order (List.sort is not stable).
+    final position = {for (var i = 0; i < list.length; i++) list[i].id: i};
+    int byPosition(Product a, Product b) =>
+        position[a.id]!.compareTo(position[b.id]!);
     switch (sort) {
       case SortOption.featured:
         list.sort((a, b) {
           if (a.isOutOfStock != b.isOutOfStock) return a.isOutOfStock ? 1 : -1;
           if (a.isBestseller != b.isBestseller) return a.isBestseller ? -1 : 1;
-          return 0;
+          return byPosition(a, b);
         });
       case SortOption.priceLowHigh:
-        list.sort((a, b) => a.basePrice.compareTo(b.basePrice));
+        list.sort((a, b) {
+          final c = a.basePrice.compareTo(b.basePrice);
+          return c != 0 ? c : byPosition(a, b);
+        });
       case SortOption.priceHighLow:
-        list.sort((a, b) => b.basePrice.compareTo(a.basePrice));
+        list.sort((a, b) {
+          final c = b.basePrice.compareTo(a.basePrice);
+          return c != 0 ? c : byPosition(a, b);
+        });
       case SortOption.topRated:
-        list.sort((a, b) => b.rating.compareTo(a.rating));
+        list.sort((a, b) {
+          final c = b.rating.compareTo(a.rating);
+          return c != 0 ? c : byPosition(a, b);
+        });
     }
     return list;
-  }
-
-  // Reviews & notify-me
-  void addReview(Product product, Review review) {
-    product.reviews.insert(0, review);
-    product.reviewCount++;
-    notifyListeners();
-  }
-
-  final Map<String, String> _notifyRequests = {};
-  bool hasNotifyRequest(String productId) =>
-      _notifyRequests.containsKey(productId);
-  void requestNotify(String productId, String email) {
-    _notifyRequests[productId] = email;
-    notifyListeners();
   }
 }
