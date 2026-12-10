@@ -101,6 +101,27 @@ class AppFooter extends StatelessWidget {
                     color: Colors.white.withValues(alpha: 0.6),
                   ),
                 ),
+                Wrap(
+                  spacing: 20,
+                  children: [
+                    for (final (label, route) in const [
+                      ('Privacy Policy', '/privacy'),
+                      ('Terms & Conditions', '/terms'),
+                    ])
+                      InkWell(
+                        onTap: () => context.go(route),
+                        child: Text(
+                          label,
+                          style: AppText.sans(
+                            12.5,
+                            weight: FontWeight.w600,
+                            color: Colors.white.withValues(alpha: 0.85),
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,

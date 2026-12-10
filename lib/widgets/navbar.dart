@@ -58,11 +58,6 @@ class _DesktopBar extends StatelessWidget {
                 children: [
                   _MegaMenuButton(active: currentPath.startsWith('/shop')),
                   _NavLink(
-                    'All Products',
-                    active: currentPath == '/shop',
-                    onTap: () => context.go('/shop'),
-                  ),
-                  _NavLink(
                     'My Orders',
                     active: currentPath == '/my-orders',
                     onTap: () => context.go('/my-orders'),

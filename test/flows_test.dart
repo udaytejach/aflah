@@ -110,6 +110,39 @@ void main() {
     final size = entry.value;
     final desktop = size.width > 1024;
 
+    testWidgets('${entry.key}: privacy policy and terms pages', (tester) async {
+      await pumpApp(tester, size);
+
+      // Linked from the footer.
+      await tapVisible(tester, find.text('Privacy Policy'));
+      expect(find.text('Privacy Policy'), findsWidgets);
+      expect(find.textContaining('Law No. 13 of 2016'), findsWidgets);
+      expect(find.text('10. Your rights'), findsOneWidget);
+
+      await tapVisible(tester, find.text('Terms & Conditions').first);
+      expect(find.text('Terms & Conditions'), findsWidgets);
+      // Delivery charges come from the live settings.
+      expect(
+        find.textContaining(
+          'Delivery costs QAR 20 per order, and is free '
+          'for orders of QAR 100 or more',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('courts of the State of Qatar'),
+        findsOneWidget,
+      );
+
+      // Sign-up shows what you agree to.
+      await go(tester, '/account');
+      await tapVisible(tester, find.text('New to AFLAH? Create an account'));
+      expect(
+        find.text('By creating an account you agree to our '),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('${entry.key}: shop → cart → checkout → track', (tester) async {
       await pumpApp(tester, size);
       await go(tester, '/');
@@ -118,13 +151,15 @@ void main() {
         findsOneWidget,
       );
 
-      // Add a bestseller from the home carousel.
-      await tapVisible(tester, find.text('ADD TO CART').first);
-      expect(find.text('1'), findsWidgets); // stepper visible
+      // No bestseller or testimonial sections on the home page.
+      expect(find.text('ADD TO CART'), findsNothing);
+      expect(find.text('Why They\'ve Stayed'), findsNothing);
 
-      // Shop page: switch a card variant and add it.
+      // Shop page: add a card, then switch its variant and add that too.
       await go(tester, '/shop/cold-pressed-oils');
       expect(find.text('Cold Pressed Oils'), findsWidgets);
+      await tapVisible(tester, find.text('ADD TO CART').first);
+      expect(find.text('1'), findsWidgets); // stepper visible
       await tapVisible(tester, find.text('1 L').first);
       await tapVisible(tester, find.text('ADD TO CART').first);
 

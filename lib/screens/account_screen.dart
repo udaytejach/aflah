@@ -468,6 +468,10 @@ class _AuthCardState extends State<_AuthCard> {
                       )
                     : Text(_register ? 'Create Account' : 'Log In'),
               ),
+              if (_register) ...[
+                const SizedBox(height: 10),
+                const LegalNotice(action: 'creating an account'),
+              ],
               if (!_register) ...[
                 const SizedBox(height: 8),
                 Text(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme/app_theme.dart';
@@ -467,4 +468,40 @@ void showToast(BuildContext context, String message, {IconData? icon}) {
         ),
       ),
     );
+}
+
+/// "By [action] you agree to our Terms & Conditions and Privacy Policy."
+/// with both titles linking to their pages.
+class LegalNotice extends StatelessWidget {
+  final String action;
+  const LegalNotice({super.key, required this.action});
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppText.sans(12, color: AppColors.textSecondary, height: 1.5);
+    Widget link(String label, String route) => InkWell(
+      onTap: () => context.go(route),
+      child: Text(
+        label,
+        style: AppText.sans(
+          12,
+          weight: FontWeight.w600,
+          color: AppColors.primary,
+          height: 1.5,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+    );
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('By $action you agree to our ', style: style),
+        link('Terms & Conditions', '/terms'),
+        Text(' and ', style: style),
+        link('Privacy Policy', '/privacy'),
+        Text('.', style: style),
+      ],
+    );
+  }
 }

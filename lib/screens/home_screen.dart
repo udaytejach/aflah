@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../data/mock_data.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
-import '../widgets/product_card.dart';
+import '../widgets/tilt.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -27,10 +27,6 @@ class HomeScreen extends StatelessWidget {
         const _StartWithThree(),
         SizedBox(height: gap),
         const _CategoryGrid(),
-        SizedBox(height: gap),
-        const _Bestsellers(),
-        SizedBox(height: gap),
-        const _Testimonials(),
         SizedBox(height: gap),
       ],
     );
@@ -456,7 +452,9 @@ class _HoverCardState extends State<_HoverCard> {
   bool _hover = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TiltCard(child: _card(context));
+
+  Widget _card(BuildContext context) {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -610,171 +608,6 @@ class _CategoryTileState extends State<_CategoryTile> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// 5. BESTSELLERS --------------------------------------------------------------
-
-class _Bestsellers extends StatelessWidget {
-  const _Bestsellers();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFFF3EFE7),
-      padding: const EdgeInsets.symmetric(vertical: 64),
-      child: ContentWidth(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionHeader(
-              eyebrow: 'Bestsellers',
-              title: 'What Our Regulars Keep Coming Back For',
-              trailing: Breakpoints.isMobile(context)
-                  ? null
-                  : TextButton(
-                      onPressed: () => context.go('/shop'),
-                      child: const Text('Shop all →'),
-                    ),
-            ),
-            const SizedBox(height: 12),
-            ProductCarousel(products: bestsellers),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// 6. TESTIMONIALS -------------------------------------------------------------
-
-class _Testimonials extends StatelessWidget {
-  const _Testimonials();
-
-  @override
-  Widget build(BuildContext context) {
-    return ContentWidth(
-      child: Column(
-        children: [
-          const SectionHeader(
-            eyebrow: 'Customer longevity',
-            title: 'Why They\'ve Stayed',
-            subtitle: 'Our best reviews aren\'t five stars — they\'re customers who are still with us years later.',
-            center: true,
-          ),
-          const SizedBox(height: 36),
-          ResponsiveWrap(
-            mobile: 1,
-            tablet: 2,
-            desktop: 4,
-            children: [
-              for (final t in testimonials)
-                SurfaceCard(
-                  padding: const EdgeInsets.all(22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          for (var i = 0; i < 5; i++)
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 15,
-                              color: AppColors.accent,
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        height: 120,
-                        child: Text(
-                          '“${t.quote}”',
-                          style: AppText.serif(
-                            16,
-                            weight: FontWeight.w400,
-                            height: 1.5,
-                            style: FontStyle.italic,
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 28),
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: AppColors.primarySoft,
-                            child: Text(
-                              t.name[0],
-                              style: AppText.serif(
-                                18,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${t.name} • ${t.city}',
-                                  style: AppText.sans(
-                                    14,
-                                    weight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  t.product,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.sans(
-                                    12.5,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.goldSoft,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              LucideIcons.clock,
-                              size: 13,
-                              color: AppColors.gold,
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Customer for ${t.duration}',
-                              style: AppText.sans(
-                                12,
-                                weight: FontWeight.w700,
-                                color: AppColors.gold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }

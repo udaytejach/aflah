@@ -21,6 +21,7 @@ import 'services/store_settings.dart';
 import 'screens/account_screen.dart';
 import 'screens/checkout_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/legal_screen.dart';
 import 'screens/not_found_screen.dart';
 import 'screens/product_detail_screen.dart';
 import 'screens/shop_screen.dart';
@@ -121,6 +122,16 @@ final GoRouter _router = GoRouter(
         ),
         GoRoute(path: '/cart', redirect: (c, s) => '/checkout'),
         GoRoute(
+          path: '/privacy',
+          pageBuilder: (c, s) =>
+              _page(s, const LegalScreen(page: LegalPage.privacy)),
+        ),
+        GoRoute(
+          path: '/terms',
+          pageBuilder: (c, s) =>
+              _page(s, const LegalScreen(page: LegalPage.terms)),
+        ),
+        GoRoute(
           path: '/not-found',
           pageBuilder: (c, s) => _page(s, const NotFoundScreen()),
         ),
@@ -154,6 +165,7 @@ class AflahApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: Catalog.instance),
+        ChangeNotifierProvider.value(value: StoreSettings.instance),
         ChangeNotifierProvider(
           create: (_) => UserProvider(accounts, orders, addresses),
         ),

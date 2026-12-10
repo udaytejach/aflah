@@ -10,6 +10,7 @@ import '../providers/shop_provider.dart';
 import '../providers/user_provider.dart';
 import '../services/review_service.dart';
 import '../services/stock_alert_service.dart';
+import '../services/store_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/product_card.dart';
@@ -282,10 +283,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ],
                 ),
               ),
-              Text(
-                'Inclusive of all taxes',
-                style: AppText.sans(12, color: AppColors.textSecondary),
-              ),
             ],
           ),
         ),
@@ -299,7 +296,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           spacing: 18,
           runSpacing: 8,
           children: [
-            _perk(LucideIcons.truck, 'Free delivery above QAR 150'),
+            _perk(
+              LucideIcons.truck,
+              'Free delivery on orders of '
+              '${qar(StoreSettings.instance.delivery.freeAbove, decimals: false)} or more',
+            ),
             _perk(LucideIcons.rotateCcw, '7-day easy returns'),
           ],
         ),
@@ -783,6 +784,7 @@ class _ReviewsState extends State<_Reviews> {
     _service = context.read<ReviewService>();
     _approved = _service.approved(widget.product.id).asBroadcastStream();
   }
+
   String? _mineUid;
   Stream<Review?>? _mine;
 

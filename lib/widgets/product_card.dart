@@ -8,6 +8,7 @@ import '../providers/cart_provider.dart';
 import '../providers/shop_provider.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
+import 'tilt.dart';
 
 /// Fixed (non-image) height of a product card. Image height is added on top.
 const double _cardInfoHeight = 212;
@@ -43,7 +44,9 @@ class _ProductCardState extends State<ProductCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TiltCard(child: _card(context));
+
+  Widget _card(BuildContext context) {
     final cart = context.watch<CartProvider>();
     final wished = context.select<ShopProvider, bool>(
       (s) => s.isWishlisted(p.id),

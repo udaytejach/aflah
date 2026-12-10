@@ -68,8 +68,6 @@ Product? productById(String id) {
   return null;
 }
 
-/// Products marked as bestsellers in the admin panel, or the first few
-/// in-stock products while none are marked.
 /// Average rating across all approved reviews, and how many there are.
 ({double average, int count}) get storeRating {
   var sum = 0.0;
@@ -80,63 +78,6 @@ Product? productById(String id) {
   }
   return (average: count == 0 ? 0 : sum / count, count: count);
 }
-
-List<Product> get bestsellers {
-  final marked = products.where((p) => p.isBestseller).toList();
-  if (marked.isNotEmpty) return marked;
-  return products.where((p) => !p.isOutOfStock).take(8).toList();
-}
-
-// ---------------------------------------------------------------------------
-// Testimonials
-// ---------------------------------------------------------------------------
-
-class Testimonial {
-  final String name;
-  final String city;
-  final String product;
-  final String duration;
-  final String quote;
-
-  const Testimonial({
-    required this.name,
-    required this.city,
-    required this.product,
-    required this.duration,
-    required this.quote,
-  });
-}
-
-const List<Testimonial> testimonials = [
-  Testimonial(
-    name: 'Meera',
-    city: 'Doha',
-    product: 'Cold-Pressed Coconut Oil',
-    duration: '3 years',
-    quote: 'I started with one bottle of coconut oil. Now my whole pantry is AFLAH. I never have to read the label twice.',
-  ),
-  Testimonial(
-    name: 'Arjun',
-    city: 'Lusail',
-    product: 'Low GI Sonamasuri Rice',
-    duration: '2 years',
-    quote: 'My father\'s sugar readings improved after we switched rice and oil. The lab reports convinced me.',
-  ),
-  Testimonial(
-    name: 'Fatima',
-    city: 'Al Wakrah',
-    product: 'A2 Gir Cow Desi Ghee',
-    duration: '4 years',
-    quote: 'The lab reports on every product page are why I stayed. Nothing else I buy is this transparent.',
-  ),
-  Testimonial(
-    name: 'Rohan',
-    city: 'Al Rayyan',
-    product: 'Filter Coffee Powder',
-    duration: '18 months',
-    quote: 'Delivery is always on time and plastic-light. The coffee is consistently fresh, batch after batch.',
-  ),
-];
 
 // ---------------------------------------------------------------------------
 // Addresses & sample orders
@@ -188,4 +129,8 @@ class ContactInfo {
   static const email = 'info@aflah.qa';
   static const phone = '(974) 4447 8864';
   static const mobile = '(974) 5586 0572';
+
+  /// Commercial Registration (CR) number. Shown in the Terms &
+  /// Conditions once filled in; Qatar's e-commerce law expects it.
+  static const crNumber = '';
 }

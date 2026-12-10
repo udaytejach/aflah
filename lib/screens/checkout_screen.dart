@@ -547,6 +547,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        const LegalNotice(action: 'placing your order'),
       ],
     );
   }
