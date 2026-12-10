@@ -17,7 +17,10 @@ class DeliverySettings {
   /// Used until the admin's settings have loaded.
   static const fallback = DeliverySettings(fee: 20, freeAbove: 100);
 
-  double shippingFor(double subtotal) => subtotal >= freeAbove ? 0 : fee;
+  /// Business accounts never pay delivery; everyone else pays [fee] below
+  /// [freeAbove].
+  double shippingFor(double subtotal, {bool business = false}) =>
+      business || subtotal >= freeAbove ? 0 : fee;
 
   factory DeliverySettings.fromMap(Map<String, dynamic>? m) => m == null
       ? fallback

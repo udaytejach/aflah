@@ -79,6 +79,7 @@ class InvoicePdf {
   static Future<Uint8List> build(Order o) async {
     final logo = await _logo();
     final paid = o.paymentStatus == 'paid';
+    final lineDisc = o.lineDiscountTotal > 0;
     final billTo = [
       if (o.businessName.isNotEmpty) o.businessName,
       o.customerName.isNotEmpty ? o.customerName : o.address.name,
@@ -190,6 +191,7 @@ class InvoicePdf {
                 'SKU',
                 'Qty',
                 'Unit price',
+                if (lineDisc) 'Discount',
                 'Amount',
               ],
               data: [
@@ -201,7 +203,15 @@ class InvoicePdf {
                     _s(o.lines[i].sku),
                     '${o.lines[i].quantity}',
                     qar(o.lines[i].unitPrice),
-                    qar(o.lines[i].total),
+                    if (lineDisc)
+                      switch (o.lineDiscounts[i]) {
+                        null => '-',
+                        final d =>
+                          d.label.endsWith('%')
+                              ? '-${qar(d.amount)} (${d.label})'
+                              : '-${qar(d.amount)}',
+                      },
+                    qar(o.lineNet(i)),
                   ],
               ],
               headerStyle: _t(8.5, bold: true, color: PdfColors.white),
@@ -218,17 +228,19 @@ class InvoicePdf {
               ),
               columnWidths: {
                 0: const pw.FixedColumnWidth(22),
-                1: const pw.FlexColumnWidth(4),
+                1: pw.FlexColumnWidth(lineDisc ? 3.4 : 4),
                 2: const pw.FlexColumnWidth(1.4),
-                3: const pw.FlexColumnWidth(2.6),
+                3: pw.FlexColumnWidth(lineDisc ? 2.2 : 2.6),
                 4: const pw.FixedColumnWidth(30),
                 5: const pw.FlexColumnWidth(1.6),
-                6: const pw.FlexColumnWidth(1.6),
+                6: pw.FlexColumnWidth(lineDisc ? 2.2 : 1.6),
+                if (lineDisc) 7: const pw.FlexColumnWidth(1.6),
               },
               cellAlignments: {
                 4: pw.Alignment.center,
                 5: pw.Alignment.centerRight,
                 6: pw.Alignment.centerRight,
+                if (lineDisc) 7: pw.Alignment.centerRight,
               },
             ),
             pw.SizedBox(height: 12),
@@ -240,12 +252,18 @@ class InvoicePdf {
                   child: pw.Column(
                     children: [
                       _kv('Subtotal (${o.itemCount} items)', qar(o.subtotal)),
+                      if (o.lineDiscountTotal > 0)
+                        _kv('Item discounts', '-${qar(o.lineDiscountTotal)}'),
+                      if (o.orderDiscount case final d?)
+                        _kv('Order discount (${d.label})', '-${qar(d.amount)}'),
                       _kv(
                         o.deliveryMethod,
                         o.shipping == 0 ? 'FREE' : qar(o.shipping),
                       ),
                       pw.Divider(color: _line),
                       _kv('Total (QAR)', qar(o.total), bold: true),
+                      if (o.hasDiscount)
+                        _kv('You saved', qar(o.discountTotal), bold: true),
                       pw.SizedBox(height: 4),
                       pw.Align(
                         alignment: pw.Alignment.centerRight,

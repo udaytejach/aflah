@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aflah/main.dart';
+import 'package:aflah/providers/cart_provider.dart';
 import 'package:aflah/providers/saved_state_sync.dart';
+import 'package:provider/provider.dart';
 import 'package:aflah/services/local_store.dart';
 import 'package:aflah/services/catalog_service.dart';
 import 'package:aflah/services/account_service.dart';
@@ -436,6 +438,15 @@ void main() {
     await go(tester, '/account');
     expect(find.text('Hello, Khalid'), findsOneWidget);
     expect(find.text('Business · Pearl Bakery'), findsOneWidget);
+
+    // Business accounts never pay delivery
+    await go(tester, '/product/aflah-toor-dal');
+    expect(find.text('Free delivery for business accounts'), findsOneWidget);
+    final cart = Provider.of<CartProvider>(
+      tester.element(find.byType(AppShell)),
+      listen: false,
+    );
+    expect(cart.businessDelivery, isTrue);
   });
 
   testWidgets('sub-categories filter the shop', (tester) async {
@@ -548,16 +559,23 @@ void main() {
       expect(b.shipping, 0);
       expect(b.total, 100);
 
+      // Business accounts never pay delivery
       final c = await service.place(order(business, 30));
       expect(c.id, 'POB_000001');
-      expect(c.shipping, 20);
+      expect(c.shipping, 0);
+      expect(c.total, 30);
+      expect(c.deliveryMethod, 'Free Delivery');
 
       // The admin changes the charges; the next order uses them.
       service.settings = const DeliverySettings(fee: 15, freeAbove: 200);
-      final d = await service.place(order(business, 150));
-      expect(d.id, 'POB_000002');
+      final d = await service.place(order(customer, 150));
+      expect(d.id, 'POU_000003');
       expect(d.shipping, 15);
       expect(d.total, 165);
+      final e = await service.place(order(business, 150));
+      expect(e.id, 'POB_000002');
+      expect(e.shipping, 0);
+      expect(e.total, 150);
     });
 
     test('order numbers are zero-padded to six digits', () {

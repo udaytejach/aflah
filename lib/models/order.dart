@@ -179,6 +179,32 @@ class Address {
       ].map((s) => s.trim().toLowerCase()).join('|');
 }
 
+/// A discount the store gave on an order or one of its lines, as the
+/// admin panel saved it.
+class OrderDiscount {
+  /// e.g. "10%" or "QAR 5.00".
+  final String label;
+
+  /// QAR taken off.
+  final double amount;
+
+  const OrderDiscount(this.label, this.amount);
+
+  static OrderDiscount? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final amount = ((m['amount'] as num?) ?? 0).toDouble();
+    if (amount <= 0) return null;
+    final value = ((m['value'] as num?) ?? 0).toDouble();
+    final plain = value == value.roundToDouble()
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
+    return OrderDiscount(
+      m['type'] == 'amount' ? 'QAR ${value.toStringAsFixed(2)}' : '$plain%',
+      amount,
+    );
+  }
+}
+
 class Order {
   /// Order number, e.g. POU_000001 (customers) or POB_000001 (business).
   final String id;
@@ -205,6 +231,21 @@ class Order {
   /// When the order reached each status, from the admin's status history.
   final Map<OrderStatus, DateTime> statusTimes;
 
+  /// Discounts by line index, and on the whole order.
+  final Map<int, OrderDiscount> lineDiscounts;
+  final OrderDiscount? orderDiscount;
+
+  /// Everything the discounts took off.
+  final double discountTotal;
+
+  bool get hasDiscount => discountTotal > 0;
+
+  double get lineDiscountTotal =>
+      lineDiscounts.values.fold(0.0, (s, d) => s + d.amount);
+
+  /// Line [i] after its own discount.
+  double lineNet(int i) => lines[i].total - (lineDiscounts[i]?.amount ?? 0);
+
   /// When it reached [s]; the order time for [OrderStatus.placed].
   DateTime? timeOf(OrderStatus s) =>
       statusTimes[s] ?? (s == OrderStatus.placed ? placedOn : null);
@@ -230,6 +271,9 @@ class Order {
     this.customerEmail = '',
     this.customerPhone = '',
     this.businessName = '',
+    this.lineDiscounts = const {},
+    this.orderDiscount,
+    this.discountTotal = 0,
   });
 
   int get itemCount => lines.fold(0, (s, l) => s + l.quantity);
@@ -245,6 +289,12 @@ class Order {
       if (at is Timestamp) times[OrderStatus.parse(h['status'])] = at.toDate();
     }
     return Order(
+      lineDiscounts: {
+        for (final e in ((m['lineDiscounts'] as Map?) ?? const {}).entries)
+          ?int.tryParse('${e.key}'): ?OrderDiscount.fromMap(e.value),
+      },
+      orderDiscount: OrderDiscount.fromMap(m['orderDiscount']),
+      discountTotal: ((m['discountTotal'] as num?) ?? 0).toDouble(),
       statusTimes: times,
       paymentStatus: (m['paymentStatus'] as String?) ?? 'pending',
       customerName: '${c['name'] ?? ''}',

@@ -170,7 +170,9 @@ class AflahApp extends StatelessWidget {
           create: (_) => UserProvider(accounts, orders, addresses),
         ),
         ChangeNotifierProvider(create: (_) => ShopProvider()),
-        ChangeNotifierProvider(create: (_) => CartProvider()),
+        ChangeNotifierProvider(
+          create: (c) => CartProvider()..follow(c.read<UserProvider>()),
+        ),
         Provider<ReviewService>.value(value: reviews ?? MemoryReviewService()),
         Provider<StockAlertService>.value(
           value: stockAlerts ?? MemoryStockAlertService(),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/cart_item.dart';
 import '../models/product.dart';
+import '../providers/user_provider.dart';
 import '../services/saved_state_service.dart';
 import '../services/store_settings.dart';
 
@@ -25,17 +26,45 @@ class CartProvider extends ChangeNotifier {
   double get freeShippingThreshold => _delivery.freeAbove;
   double get deliveryFee => _delivery.fee;
 
-  double get remainingForFreeShipping =>
-      (freeShippingThreshold - subtotal).clamp(0, freeShippingThreshold);
+  /// Business accounts never pay delivery.
+  bool _business = false;
+  bool get businessDelivery => _business;
 
-  bool get hasFreeShipping => subtotal >= freeShippingThreshold;
+  UserProvider? _user;
 
-  double get freeShippingProgress => freeShippingThreshold <= 0
+  /// Follows who is signed in, so a business account sees free delivery.
+  void follow(UserProvider user) {
+    _user = user;
+    user.addListener(_syncAccount);
+    _syncAccount();
+  }
+
+  void _syncAccount() {
+    final business = _user?.isBusiness ?? false;
+    if (business == _business) return;
+    _business = business;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _user?.removeListener(_syncAccount);
+    super.dispose();
+  }
+
+  double get remainingForFreeShipping => _business
+      ? 0
+      : (freeShippingThreshold - subtotal).clamp(0, freeShippingThreshold);
+
+  bool get hasFreeShipping => _business || subtotal >= freeShippingThreshold;
+
+  double get freeShippingProgress => _business || freeShippingThreshold <= 0
       ? 1
       : (subtotal / freeShippingThreshold).clamp(0.0, 1.0);
 
   /// No taxes: delivery is the only charge on top of the items.
-  double get shipping => isEmpty ? 0 : _delivery.shippingFor(subtotal);
+  double get shipping =>
+      isEmpty ? 0 : _delivery.shippingFor(subtotal, business: _business);
 
   double get total => subtotal + shipping;
 

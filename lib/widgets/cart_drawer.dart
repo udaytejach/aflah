@@ -149,7 +149,9 @@ class _FreeShippingBar extends StatelessWidget {
                 child: Text.rich(
                   unlocked
                       ? TextSpan(
-                          text: 'You\'ve unlocked FREE delivery!',
+                          text: cart.businessDelivery
+                              ? 'FREE delivery on every business order'
+                              : 'You\'ve unlocked FREE delivery!',
                           style: AppText.sans(
                             13.5,
                             weight: FontWeight.w700,

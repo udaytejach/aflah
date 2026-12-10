@@ -201,7 +201,7 @@ class _PastOrderCard extends StatelessWidget {
             ),
           ),
           children: [
-            for (final l in order.lines)
+            for (final (i, l) in order.lines.indexed)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
@@ -220,7 +220,7 @@ class _PastOrderCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      qar(l.total),
+                      qar(order.lineNet(i)),
                       style: AppText.sans(13.5, weight: FontWeight.w700),
                     ),
                   ],
@@ -319,7 +319,7 @@ class _OrderTracking extends StatelessWidget {
                       style: AppText.sans(16, weight: FontWeight.w800),
                     ),
                     const SizedBox(height: 12),
-                    for (final l in order.lines)
+                    for (final (i, l) in order.lines.indexed)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Row(
@@ -353,30 +353,44 @@ class _OrderTracking extends StatelessWidget {
                                       color: AppColors.textSecondary,
                                     ),
                                   ),
+                                  if (order.lineDiscounts[i] case final d?)
+                                    Text(
+                                      'Discount ${d.label}: -${qar(d.amount)}',
+                                      style: AppText.sans(
+                                        12.5,
+                                        weight: FontWeight.w600,
+                                        color: savingsGreen,
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
-                            Text(
-                              qar(l.total),
-                              style: AppText.sans(14, weight: FontWeight.w700),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (order.lineDiscounts.containsKey(i))
+                                  Text(
+                                    qar(l.total),
+                                    style: AppText.sans(
+                                      12.5,
+                                      color: AppColors.textSecondary,
+                                      decoration: TextDecoration.lineThrough,
+                                    ),
+                                  ),
+                                Text(
+                                  qar(order.lineNet(i)),
+                                  style: AppText.sans(
+                                    14,
+                                    weight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
                     const Divider(height: 24),
-                    Row(
-                      children: [
-                        Text(
-                          'Order total',
-                          style: AppText.sans(15, weight: FontWeight.w800),
-                        ),
-                        const Spacer(),
-                        Text(
-                          qar(order.total),
-                          style: AppText.sans(17, weight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
+                    OrderTotalsSummary(order: order),
                   ],
                 ),
               ),
@@ -673,6 +687,107 @@ class _VerticalStepper extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+const savingsGreen = Color(0xFF15803D);
+
+/// Subtotal, discounts, delivery and total, then what the customer saved.
+class OrderTotalsSummary extends StatelessWidget {
+  const OrderTotalsSummary({super.key, required this.order});
+  final Order order;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = order;
+    Widget row(String l, String v, {Color? color}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l,
+              style: AppText.sans(13.5, color: AppColors.textSecondary),
+            ),
+          ),
+          Text(
+            v,
+            style: AppText.sans(
+              13.5,
+              weight: FontWeight.w600,
+              color: color ?? AppColors.textPrimary,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row('Subtotal (${o.itemCount} items)', qar(o.subtotal)),
+        if (o.lineDiscountTotal > 0)
+          row(
+            'Item discounts',
+            '-${qar(o.lineDiscountTotal)}',
+            color: savingsGreen,
+          ),
+        if (o.orderDiscount case final d?)
+          row(
+            'Order discount (${d.label})',
+            '-${qar(d.amount)}',
+            color: savingsGreen,
+          ),
+        row(o.deliveryMethod, o.shipping == 0 ? 'FREE' : qar(o.shipping)),
+        const Divider(height: 18),
+        Row(
+          children: [
+            Text(
+              'Order total',
+              style: AppText.sans(15, weight: FontWeight.w800),
+            ),
+            const Spacer(),
+            Text(
+              qar(o.total),
+              style: AppText.sans(17, weight: FontWeight.w800),
+            ),
+          ],
+        ),
+        if (o.hasDiscount) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: savingsGreen.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                const Icon(LucideIcons.tag, size: 16, color: savingsGreen),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'You saved',
+                    style: AppText.sans(
+                      13.5,
+                      weight: FontWeight.w700,
+                      color: savingsGreen,
+                    ),
+                  ),
+                ),
+                Text(
+                  qar(o.discountTotal),
+                  style: AppText.sans(
+                    14,
+                    weight: FontWeight.w800,
+                    color: savingsGreen,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

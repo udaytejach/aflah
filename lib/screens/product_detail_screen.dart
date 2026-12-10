@@ -298,8 +298,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           children: [
             _perk(
               LucideIcons.truck,
-              'Free delivery on orders of '
-              '${qar(StoreSettings.instance.delivery.freeAbove, decimals: false)} or more',
+              cart.businessDelivery
+                  ? 'Free delivery for business accounts'
+                  : 'Free delivery on orders of '
+                        '${qar(StoreSettings.instance.delivery.freeAbove, decimals: false)} or more',
             ),
             _perk(LucideIcons.rotateCcw, '7-day easy returns'),
           ],

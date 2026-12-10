@@ -345,7 +345,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               selected: true,
               icon: LucideIcons.truck,
               title: 'Home Delivery',
-              subtitle: cart.hasFreeShipping
+              subtitle: cart.businessDelivery
+                  ? '2–4 business days • Always free for business accounts'
+                  : cart.hasFreeShipping
                   ? '2–4 business days • FREE on this order'
                   : '2–4 business days • ${qar(cart.deliveryFee, decimals: false)} '
                         '(free on orders of ${qar(cart.freeShippingThreshold, decimals: false)} or more)',

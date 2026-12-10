@@ -238,8 +238,9 @@ LegalDoc termsAndConditions() {
         [
           'We deliver to addresses within the State of Qatar.',
           'Delivery costs $fee per order, and is free for orders of '
-              '$freeAbove or more. The charge for your order is shown before '
-              'you place it.',
+              '$freeAbove or more. Delivery is always free for business '
+              'accounts. The charge for your order is shown before you '
+              'place it.',
           'Please make sure someone is available to receive the order at '
               'the address given. If we cannot deliver, we will contact you '
               'to arrange another time.',

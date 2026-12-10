@@ -90,7 +90,10 @@ class FirestoreOrderService implements OrderService {
         id = orderNumber(series, seq);
 
         final subtotal = o.subtotal;
-        final shipping = subtotal >= settings.freeAbove ? 0 : rawFee;
+        // Business accounts never pay delivery.
+        final shipping = series == 'POB' || subtotal >= settings.freeAbove
+            ? 0
+            : rawFee;
         data = <String, Object?>{
           'uid': o.account.uid,
           'series': series,
@@ -162,7 +165,10 @@ class MemoryOrderService implements OrderService {
     final series = seriesFor(o.account.type);
     final seq = (_last[series] ?? 0) + 1;
     _last[series] = seq;
-    final shipping = settings.shippingFor(o.subtotal);
+    final shipping = settings.shippingFor(
+      o.subtotal,
+      business: o.account.isBusiness,
+    );
     final order = Order(
       id: orderNumber(series, seq),
       placedOn: DateTime.now(),
