@@ -754,6 +754,17 @@ class OrderTotalsSummary extends StatelessWidget {
             ),
           ],
         ),
+        if (o.isCredit) ...[
+          const SizedBox(height: 8),
+          row('Payment', 'Credit · ${o.creditTerms(formatDate)}'),
+          if (o.creditDue case final due?) row('Credit date', formatDate(due)),
+          if (o.paid > 0) row('Paid', qar(o.paid)),
+          row(
+            'Balance due',
+            qar(o.balance),
+            color: o.balance == 0 ? savingsGreen : null,
+          ),
+        ],
         if (o.hasDiscount) ...[
           const SizedBox(height: 10),
           Container(

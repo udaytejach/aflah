@@ -12,12 +12,14 @@ import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/invoice_buttons.dart';
 import '../widgets/address_dialog.dart';
+import '../widgets/wallet_tab.dart';
 import '../widgets/product_card.dart';
 
 const _tabs = [
   ('profile', 'My Profile', LucideIcons.user),
   ('addresses', 'Saved Addresses', LucideIcons.mapPin),
   ('orders', 'Order History', LucideIcons.receipt),
+  ('wallet', 'Wallet', LucideIcons.wallet),
   ('wishlist', 'Wishlist', LucideIcons.heart),
 ];
 
@@ -74,6 +76,7 @@ class _AccountScreenState extends State<AccountScreen> {
           'profile' => const _ProfileTab(),
           'addresses' => const _AddressesTab(),
           'orders' => const _OrdersTab(),
+          'wallet' => WalletTab(orders: user.orders),
           _ => const _WishlistTab(),
         },
       ),

@@ -262,13 +262,24 @@ class InvoicePdf {
                       ),
                       pw.Divider(color: _line),
                       _kv('Total (QAR)', qar(o.total), bold: true),
+                      if (o.isCredit) ...[
+                        _kv('Payment', 'Credit ${o.creditTerms(_date)}'),
+                        if (o.creditDue case final due?)
+                          _kv('Credit date', _date(due)),
+                        if (o.paid > 0) _kv('Paid', qar(o.paid)),
+                        _kv('Balance due', qar(o.balance), bold: true),
+                      ],
                       if (o.hasDiscount)
                         _kv('You saved', qar(o.discountTotal), bold: true),
                       pw.SizedBox(height: 4),
                       pw.Align(
                         alignment: pw.Alignment.centerRight,
                         child: pw.Text(
-                          paid ? 'Paid in full - thank you.' : 'Amount due.',
+                          paid
+                              ? 'Paid in full - thank you.'
+                              : o.isCredit && o.creditDue != null
+                              ? 'Payable by ${_date(o.creditDue!)}.'
+                              : 'Amount due.',
                           style: _t(8.5, color: _grey),
                         ),
                       ),

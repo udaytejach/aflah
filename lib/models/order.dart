@@ -205,6 +205,27 @@ class OrderDiscount {
   }
 }
 
+/// A payment the store received against a credit order.
+class Settlement {
+  final double amount;
+
+  /// 'Cash' or 'Bank Transfer'.
+  final String mode;
+  final DateTime at;
+  final String reference;
+
+  const Settlement(this.amount, this.mode, this.at, [this.reference = '']);
+
+  factory Settlement.fromMap(Map<String, dynamic> m) => Settlement(
+    ((m['amount'] as num?) ?? 0).toDouble(),
+    m['mode'] == 'bankTransfer' ? 'Bank Transfer' : 'Cash',
+    (m['at'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    '${m['reference'] ?? ''}',
+  );
+}
+
+double _round(double v) => (v * 100).round() / 100;
+
 class Order {
   /// Order number, e.g. POU_000001 (customers) or POB_000001 (business).
   final String id;
@@ -237,6 +258,60 @@ class Order {
 
   /// Everything the discounts took off.
   final double discountTotal;
+
+  /// Credit terms set by the store: days after delivery, or a fixed date.
+  /// Both null for a pay-now order.
+  final int? creditDays;
+  final DateTime? creditUntil;
+
+  /// Payments received against a credit order.
+  final List<Settlement> settlements;
+
+  bool get isCredit => creditDays != null || creditUntil != null;
+
+  DateTime? get deliveredAt => statusTimes[OrderStatus.delivered];
+
+  /// When a credit order must be paid by; null until a days-based order is
+  /// delivered.
+  DateTime? get creditDue {
+    if (creditUntil != null) return creditUntil;
+    final d = deliveredAt;
+    if (creditDays == null || d == null) return null;
+    final due = d.add(Duration(days: creditDays!));
+    return DateTime(due.year, due.month, due.day);
+  }
+
+  /// e.g. "30 days after delivery" or "until 15 Jan 2027" (date formatted
+  /// by the caller).
+  String creditTerms(String Function(DateTime) date) => creditUntil != null
+      ? 'until ${date(creditUntil!)}'
+      : '$creditDays days after delivery';
+
+  double get paid => _round(settlements.fold(0.0, (s, x) => s + x.amount));
+
+  /// Left to pay; nothing on a cancelled order.
+  double get balance {
+    if (status == OrderStatus.cancelled) return 0;
+    final b = _round(total - paid);
+    return b < 0 ? 0 : b;
+  }
+
+  /// Owed now: a delivered credit order's balance.
+  double get outstanding =>
+      isCredit && status == OrderStatus.delivered ? balance : 0;
+
+  /// Days past the credit date (0 or less when not due yet).
+  int daysOverdue(DateTime now) {
+    final due = creditDue;
+    if (due == null) return 0;
+    return DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime(due.year, due.month, due.day)).inDays;
+  }
+
+  bool isOverdue(DateTime now) => outstanding > 0 && daysOverdue(now) > 0;
 
   bool get hasDiscount => discountTotal > 0;
 
@@ -274,6 +349,9 @@ class Order {
     this.lineDiscounts = const {},
     this.orderDiscount,
     this.discountTotal = 0,
+    this.creditDays,
+    this.creditUntil,
+    this.settlements = const [],
   });
 
   int get itemCount => lines.fold(0, (s, l) => s + l.quantity);
@@ -295,6 +373,18 @@ class Order {
       },
       orderDiscount: OrderDiscount.fromMap(m['orderDiscount']),
       discountTotal: ((m['discountTotal'] as num?) ?? 0).toDouble(),
+      creditDays: switch (m['credit']) {
+        {'days': final num d} when d > 0 => d.toInt(),
+        _ => null,
+      },
+      creditUntil: switch (m['credit']) {
+        {'dueDate': final Timestamp t} => t.toDate(),
+        _ => null,
+      },
+      settlements: [
+        for (final x in (m['settlements'] as List?) ?? const [])
+          Settlement.fromMap(Map<String, dynamic>.from(x as Map)),
+      ],
       statusTimes: times,
       paymentStatus: (m['paymentStatus'] as String?) ?? 'pending',
       customerName: '${c['name'] ?? ''}',
