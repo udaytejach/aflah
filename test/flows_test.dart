@@ -459,6 +459,24 @@ void main() {
     expect(find.text('Aflah Toor Dal'), findsNothing);
     expect(find.text('Pure & Sure Organic Toor Dal'), findsOneWidget);
 
+    // Shop Now menu: Organic and General Grocery side by side; Pulses under
+    // General Grocery opens straight to General Grocery pulses.
+    await tester.tap(find.text('Shop Now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Organic'), findsWidgets);
+    expect(find.text('General Grocery'), findsWidgets);
+    final inMenu = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_RangeColumn',
+      ),
+      matching: find.text('Pulses'),
+    );
+    expect(inMenu, findsNWidgets(2));
+    await tester.tap(inMenu.last);
+    await tester.pumpAndSettle();
+    expect(find.text('Pulses · General Grocery'), findsOneWidget);
+    expect(find.text('Aflah Toor Dal'), findsOneWidget);
+
     // Categories with one sub-category show no sub-category row
     await go(tester, '/shop/spices');
     expect(find.text('All Spices'), findsNothing);

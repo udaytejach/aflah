@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../data/mock_data.dart';
-import '../models/category.dart' show subcategorySlug;
+import '../models/category.dart';
 import '../providers/cart_provider.dart';
 import '../providers/shop_provider.dart';
 import '../providers/user_provider.dart';
@@ -237,100 +239,139 @@ class _MegaMenuPanel extends StatelessWidget {
   final ValueChanged<String> onSelect;
   const _MegaMenuPanel({required this.onSelect});
 
+  static const _itemWidth = 210.0;
+  static const _rowsPerColumn = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final ranges = categoriesByRange(categories);
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('SHOP THE PANTRY', style: AppText.eyebrow()),
+              const SizedBox(width: 24),
+              TextButton(
+                onPressed: () => onSelect('/shop'),
+                child: const Text('View all products →'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, (range, cats)) in ranges.indexed) ...[
+                  if (i > 0)
+                    const VerticalDivider(width: 40, color: AppColors.border),
+                  _RangeColumn(
+                    range: range,
+                    categories: cats,
+                    width: math.max(
+                      260,
+                      _itemWidth *
+                          (cats.length / _rowsPerColumn).ceil().clamp(1, 3),
+                    ),
+                    onSelect: onSelect,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One range ("Organic", "General Grocery") of the mega menu: a heading that
+/// opens the whole range, then its categories, each opening that category
+/// already filtered to the range.
+class _RangeColumn extends StatelessWidget {
+  final String range;
+  final List<Category> categories;
+  final double width;
+  final ValueChanged<String> onSelect;
+
+  const _RangeColumn({
+    required this.range,
+    required this.categories,
+    required this.width,
+    required this.onSelect,
+  });
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 860,
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+      width: width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => onSelect(rangeLink(range)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Text('SHOP THE PANTRY', style: AppText.eyebrow()),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => onSelect('/shop'),
-                        child: const Text('View all products →'),
-                      ),
-                    ],
+                  Expanded(
+                    child: Text(
+                      range,
+                      style: AppText.serif(20, weight: FontWeight.w600),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      for (final c in categories)
-                        SizedBox(
-                          width: 270,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: () => onSelect('/shop/${c.id}'),
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Row(
-                                children: [
-                                  NetImage(
-                                    c.imageUrl,
-                                    width: 40,
-                                    height: 40,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          c.name,
-                                          maxLines: 2,
-                                          style: AppText.sans(
-                                            13.5,
-                                            weight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        if (c.subcategories.length > 1)
-                                          Wrap(
-                                            spacing: 10,
-                                            children: [
-                                              for (final sub in c.subcategories)
-                                                InkWell(
-                                                  onTap: () => onSelect(
-                                                    '/shop/${c.id}?sub='
-                                                    '${subcategorySlug(sub)}',
-                                                  ),
-                                                  child: Text(
-                                                    sub,
-                                                    style: AppText.sans(
-                                                      12,
-                                                      color: AppColors.primary,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
+                  Text(
+                    'View all →',
+                    style: AppText.sans(12.5, color: AppColors.primary),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            children: [
+              for (final c in categories)
+                SizedBox(
+                  width: _MegaMenuPanel._itemWidth,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => onSelect(rangeLink(range, c)),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Row(
+                        children: [
+                          NetImage(
+                            c.imageUrl,
+                            width: 36,
+                            height: 36,
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              c.name,
+                              maxLines: 2,
+                              style: AppText.sans(
+                                13.5,
+                                weight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -516,25 +557,33 @@ class AppDrawer extends StatelessWidget {
                         () => go('/shop'),
                         dense: true,
                       ),
-                      for (final c in categories) ...[
-                        _drawerTile(
-                          c.name,
-                          () => go('/shop/${c.id}'),
-                          dense: true,
-                          icon: c.icon,
-                        ),
-                        if (c.subcategories.length > 1)
-                          for (final sub in c.subcategories)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 36),
-                              child: _drawerTile(
-                                sub,
-                                () => go(
-                                  '/shop/${c.id}?sub=${subcategorySlug(sub)}',
+                      for (final (range, cats) in categoriesByRange(
+                        categories,
+                      )) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  range.toUpperCase(),
+                                  style: AppText.eyebrow(),
                                 ),
-                                dense: true,
                               ),
-                            ),
+                              TextButton(
+                                onPressed: () => go(rangeLink(range)),
+                                child: const Text('View all'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        for (final c in cats)
+                          _drawerTile(
+                            c.name,
+                            () => go(rangeLink(range, c)),
+                            dense: true,
+                            icon: c.icon,
+                          ),
                       ],
                     ],
                   ),
