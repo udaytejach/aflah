@@ -4,9 +4,68 @@
       "dart": {
         "lib/firebase_options.dart": {
           "projectId": "aflahecom",
-          "configurations": { "web": "1:195241259565:web:93213798da8f245942fea4" }
+          "configurations": {
+            "web": "1:195241259565:web:93213798da8f245942fea4"
+          }
         }
       }
     }
+  },
+  "hosting": {
+    "site": "aflahecom",
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "404.html"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          {
+            "key": "X-Content-Type-Options",
+            "value": "nosniff"
+          },
+          {
+            "key": "Referrer-Policy",
+            "value": "strict-origin-when-cross-origin"
+          }
+        ]
+      },
+      {
+        "source": "**/*.@(js|wasm|mjs|json|ttf|otf|woff|woff2|png|jpg|jpeg|webp|svg|ico|frag)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=3600"
+          }
+        ]
+      },
+      {
+        "source": "**/@(index.html|flutter_service_worker.js|flutter_bootstrap.js|version.json|manifest.json)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      }
+    ]
   }
 }
