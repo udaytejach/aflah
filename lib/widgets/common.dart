@@ -74,6 +74,8 @@ class NetImage extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget img = Image.network(
       url,
+      // Shown as a plain <img> when the host does not allow CORS.
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
       fit: fit,
       width: width,
       height: height,

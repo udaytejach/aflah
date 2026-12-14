@@ -169,6 +169,7 @@ class Catalog extends ChangeNotifier {
       reviewCount: ((d['reviewCount'] as num?) ?? 0).toInt(),
       isBestseller: (d['isBestseller'] as bool?) ?? false,
       tags: [for (final t in (d['tags'] as List?) ?? const []) '$t'],
+      unit: SaleUnit.parse(d['unit']),
     );
   }
 }

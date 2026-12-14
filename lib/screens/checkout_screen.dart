@@ -108,6 +108,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               quantity: i.quantity,
               unitPrice: i.variant.price,
               imageUrl: i.product.images.first,
+              unit: i.product.unit,
             ),
         ],
         address: _address(),
@@ -827,7 +828,7 @@ class _Confirmation extends StatelessWidget {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                '${l.name} (${l.variant}) × ${l.quantity}',
+                                '${l.name} (${l.variant}) × ${l.quantityText}',
                                 style: AppText.sans(13.5),
                               ),
                             ),

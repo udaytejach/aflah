@@ -63,7 +63,7 @@ void main() {
     });
     expect(o.status.isOpen, isTrue);
     expect(o.timeOf(OrderStatus.packed), packed);
-    expect(o.timeOf(OrderStatus.qualityCheck), isNull);
+    expect(o.timeOf(OrderStatus.outForDelivery), isNull);
     expect(formatDateTime(packed), 'Tue, 8 Dec, 3:40 PM');
     expect(order('delivered').status.isOpen, isFalse);
     expect(order('cancelled').status.isOpen, isFalse);

@@ -26,7 +26,7 @@ class WalletTab extends StatelessWidget {
     final today = now ?? DateTime.now();
     final credit = [
       for (final o in orders)
-        if (o.isCredit && o.status != OrderStatus.cancelled) o,
+        if (o.isCredit && !o.status.isVoid) o,
     ];
     final owing = [
       for (final o in credit)
@@ -208,7 +208,8 @@ class _CreditCard extends StatelessWidget {
               style: AppText.sans(12.5, color: AppColors.textSecondary),
             ),
             const Divider(height: 20),
-            row('Order total', qar(o.total)),
+            row('Order total', qar(o.netTotal)),
+            if (o.refunded > 0) row('Refunded', '-${qar(o.refunded)}'),
             if (o.paid > 0) row('Paid', qar(o.paid)),
             row(
               o.balance == 0 ? 'Balance' : 'Outstanding',
@@ -241,7 +242,9 @@ class _CreditCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${formatDate(x.at)} · ${x.mode}',
+                          '${formatDate(x.at)} · ${x.mode}'
+                          '${x.atDelivery ? ' · paid at delivery' : ''}'
+                          '${x.lumpSum > 0 ? ' · part of a ${qar(x.lumpSum)} payment' : ''}',
                           style: AppText.sans(12.5),
                         ),
                       ),

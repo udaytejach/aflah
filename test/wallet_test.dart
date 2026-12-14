@@ -154,6 +154,37 @@ void main() {
     );
   });
 
+  testWidgets('a part of a lump-sum payment says so', (tester) async {
+    final o = creditOrder(
+      'POB_000009',
+      total: 200,
+      deliveredOn: DateTime(2026, 11, 20),
+      settlements: [
+        {
+          'amount': 80,
+          'mode': 'bankTransfer',
+          'at': Timestamp.fromDate(DateTime(2026, 12, 2)),
+          'batchId': 'b-1',
+          'batchTotal': 950,
+        },
+      ],
+    );
+    expect(o.settlements.single.lumpSum, 950);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: WalletTab(orders: [o], now: today),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('part of a ${qar(950)} payment'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('wallet without credit orders', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
@@ -171,9 +202,108 @@ void main() {
       ),
     );
     expect(find.text('Credit · 30 days after delivery'), findsOneWidget);
-    expect(find.text('Credit date'), findsOneWidget);
-    expect(find.text('Balance due'), findsOneWidget);
-    expect(find.text(qar(300)), findsOneWidget);
+    expect(find.text('Due by'), findsOneWidget);
+    expect(find.text('Balance on credit'), findsOneWidget);
+    expect(find.text(qar(300)), findsWidgets);
+  });
+
+  testWidgets('part paid at delivery, the rest on credit', (tester) async {
+    final o = creditOrder(
+      'POB_000003',
+      total: 200,
+      deliveredOn: DateTime(2026, 12, 14),
+      credit: {'dueDate': Timestamp.fromDate(DateTime(2027, 1, 13))},
+      settlements: [
+        {
+          'amount': 100,
+          'mode': 'cash',
+          'at': Timestamp.fromDate(DateTime(2026, 12, 14)),
+          'atDelivery': true,
+        },
+      ],
+    );
+    expect(o.settlements.single.atDelivery, isTrue);
+    expect(o.balance, 100);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: OrderTotalsSummary(order: o)),
+        ),
+      ),
+    );
+    expect(find.text('Paid at delivery (Cash)'), findsOneWidget);
+    expect(find.text('-${qar(100)}'), findsOneWidget);
+    expect(find.text('Balance on credit'), findsOneWidget);
+    expect(find.text('Due by'), findsOneWidget);
+    final bytes = await InvoicePdf.build(o);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
+  group('a partial return', () {
+    // 2 bags of rice at 100 on credit, 150 paid, then 1 bag returned
+    final o = Order.fromMap('POB_000009', {
+      'status': 'delivered',
+      'createdAt': Timestamp.fromDate(DateTime(2026, 11, 1)),
+      'history': [
+        {
+          'status': 'delivered',
+          'at': Timestamp.fromDate(DateTime(2026, 11, 3)),
+        },
+      ],
+      'lines': [
+        {'name': 'Rice', 'variant': '5 kg', 'quantity': 2, 'unitPrice': 100},
+      ],
+      'subtotal': 200,
+      'shipping': 0,
+      'total': 200,
+      'paymentMethod': 'Credit',
+      'credit': {'days': 30},
+      'settlements': [
+        {
+          'amount': 150,
+          'mode': 'cash',
+          'at': Timestamp.fromDate(DateTime(2026, 11, 5)),
+        },
+      ],
+      'returns': [
+        {
+          'at': Timestamp.fromDate(DateTime(2026, 11, 8)),
+          'reason': 'Torn bag',
+          'items': [
+            {'line': 0, 'qty': 1},
+          ],
+          'value': 100,
+          'refund': 50,
+        },
+      ],
+    });
+
+    test('settles by what was kept', () {
+      expect(o.partlyReturned, isTrue);
+      expect(o.returnedQty(0), 1);
+      expect(o.netTotal, 100);
+      expect(o.refunded, 50);
+      expect(o.balance, 0);
+    });
+
+    testWidgets('order summary shows the returned items', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: OrderTotalsSummary(order: o)),
+          ),
+        ),
+      );
+      expect(find.text('Returned items (1)'), findsOneWidget);
+      expect(find.text('-${qar(100)}'), findsOneWidget);
+      expect(find.text('Total after returns'), findsOneWidget);
+      expect(find.text('Refunded to you'), findsOneWidget);
+    });
+
+    test('invoice PDF builds', () async {
+      final bytes = await InvoicePdf.build(o);
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    });
   });
 
   test('invoice PDF builds for a credit order', () async {

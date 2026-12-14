@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'providers/cart_provider.dart';
 import 'providers/shop_provider.dart';
 import 'providers/user_provider.dart';
+import 'services/promotion_service.dart';
 import 'services/account_service.dart';
 import 'services/address_service.dart';
 import 'services/review_service.dart';
@@ -48,6 +49,7 @@ Future<void> main() async {
       savedState: FirestoreSavedStateService(),
       reviews: FirestoreReviewService(),
       stockAlerts: FirestoreStockAlertService(),
+      promotions: FirestorePromotionService(),
     ),
   );
 }
@@ -149,6 +151,7 @@ class AflahApp extends StatelessWidget {
     this.savedState,
     this.reviews,
     this.stockAlerts,
+    this.promotions,
   });
 
   final AccountService accounts;
@@ -159,6 +162,7 @@ class AflahApp extends StatelessWidget {
   final SavedStateService? savedState;
   final ReviewService? reviews;
   final StockAlertService? stockAlerts;
+  final PromotionService? promotions;
 
   @override
   Widget build(BuildContext context) {
@@ -174,6 +178,9 @@ class AflahApp extends StatelessWidget {
           create: (c) => CartProvider()..follow(c.read<UserProvider>()),
         ),
         Provider<ReviewService>.value(value: reviews ?? MemoryReviewService()),
+        Provider<PromotionService>.value(
+          value: promotions ?? MemoryPromotionService(),
+        ),
         Provider<StockAlertService>.value(
           value: stockAlerts ?? MemoryStockAlertService(),
         ),

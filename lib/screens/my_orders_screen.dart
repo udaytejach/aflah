@@ -158,7 +158,7 @@ class _PastOrderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cancelled = order.status == OrderStatus.cancelled;
+    final cancelled = order.status.isVoid;
     final ended = order.timeOf(order.status);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -179,9 +179,10 @@ class _PastOrderCard extends StatelessWidget {
             [
               ended == null
                   ? 'Ordered ${formatDate(order.placedOn)}'
-                  : '${cancelled ? 'Cancelled' : 'Delivered'} ${formatDate(ended)}',
+                  : '${order.status == OrderStatus.delivered ? 'Delivered' : order.status.label} ${formatDate(ended)}',
               '${order.itemCount} items',
-              qar(order.total),
+              if (order.partlyReturned) '${order.returnedUnits} returned',
+              qar(order.netTotal),
             ].join(' • '),
             style: AppText.sans(13, color: AppColors.textSecondary),
           ),
@@ -192,7 +193,7 @@ class _PastOrderCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
-              order.status.label,
+              order.partlyReturned ? 'Partly returned' : order.status.label,
               style: AppText.sans(
                 12,
                 weight: FontWeight.w700,
@@ -214,9 +215,23 @@ class _PastOrderCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        '${l.name} (${l.variant}) × ${l.quantity}',
-                        style: AppText.sans(13.5),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${l.name} (${l.variant}) × ${l.quantityText}',
+                            style: AppText.sans(13.5),
+                          ),
+                          if (order.returnedQty(i) > 0)
+                            Text(
+                              '${l.unit.count(order.returnedQty(i))} returned',
+                              style: AppText.sans(
+                                12.5,
+                                weight: FontWeight.w600,
+                                color: AppColors.error,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     Text(
@@ -347,7 +362,7 @@ class _OrderTracking extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    '${l.variant} × ${l.quantity}',
+                                    '${l.variant} × ${l.quantityText}',
                                     style: AppText.sans(
                                       12.5,
                                       color: AppColors.textSecondary,
@@ -754,16 +769,29 @@ class OrderTotalsSummary extends StatelessWidget {
             ),
           ],
         ),
+        if (o.hasReturns) ...[
+          const SizedBox(height: 6),
+          row(
+            'Returned items (${o.returnedUnits})',
+            '-${qar(o.returnedValue)}',
+            color: AppColors.error,
+          ),
+          row('Total after returns', qar(o.netTotal)),
+          if (o.refunded > 0)
+            row('Refunded to you', qar(o.refunded), color: savingsGreen),
+        ],
         if (o.isCredit) ...[
           const SizedBox(height: 8),
           row('Payment', 'Credit · ${o.creditTerms(formatDate)}'),
-          if (o.creditDue case final due?) row('Credit date', formatDate(due)),
-          if (o.paid > 0) row('Paid', qar(o.paid)),
+          for (final s in o.settlements)
+            row(s.label(formatDate), '-${qar(s.amount)}'),
           row(
-            'Balance due',
+            o.balance > 0 ? 'Balance on credit' : 'Balance',
             qar(o.balance),
             color: o.balance == 0 ? savingsGreen : null,
           ),
+          if (o.balance > 0)
+            if (o.creditDue case final due?) row('Due by', formatDate(due)),
         ],
         if (o.hasDiscount) ...[
           const SizedBox(height: 10),

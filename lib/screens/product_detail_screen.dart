@@ -13,6 +13,7 @@ import '../services/stock_alert_service.dart';
 import '../services/store_settings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/image_viewer.dart';
 import '../widgets/product_card.dart';
 import '../widgets/shell.dart';
 import 'not_found_screen.dart';
@@ -272,7 +273,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Price',
+                      'Price per ${p.unit.one}',
                       style: AppText.sans(13, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 2),
@@ -388,7 +389,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 }
 
-class _Gallery extends StatelessWidget {
+/// The product's photos: swipe or tap a thumbnail to change, tap the
+/// photo (or the zoom button) to open it full screen with pinch zoom.
+class _Gallery extends StatefulWidget {
   final Product product;
   final int index;
   final ValueChanged<int> onSelect;
@@ -400,7 +403,50 @@ class _Gallery extends StatelessWidget {
   });
 
   @override
+  State<_Gallery> createState() => _GalleryState();
+}
+
+class _GalleryState extends State<_Gallery> {
+  late final _pages = PageController(initialPage: widget.index);
+
+  @override
+  void didUpdateWidget(_Gallery old) {
+    super.didUpdateWidget(old);
+    if (_pages.hasClients && _pages.page?.round() != widget.index) {
+      _pages.animateToPage(
+        widget.index,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _open() => showImageViewer(
+    context,
+    widget.product.images,
+    initial: widget.index,
+    title: widget.product.name,
+  );
+
+  @override
   Widget build(BuildContext context) {
+    final product = widget.product;
+    final images = product.images;
+    final index = widget.index.clamp(0, images.length - 1);
+    Widget chip(Widget child) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: child,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -411,13 +457,17 @@ class _Gallery extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  layoutBuilder: (current, previous) => Stack(
-                    fit: StackFit.expand,
-                    children: [...previous, ?current],
+                PageView.builder(
+                  controller: _pages,
+                  itemCount: images.length,
+                  onPageChanged: widget.onSelect,
+                  itemBuilder: (context, i) => MouseRegion(
+                    cursor: SystemMouseCursors.zoomIn,
+                    child: GestureDetector(
+                      onTap: _open,
+                      child: NetImage(images[i]),
+                    ),
                   ),
-                  child: NetImage(product.images[index], key: ValueKey(index)),
                 ),
                 if (product.subcategory.isNotEmpty)
                   Positioned(
@@ -430,42 +480,100 @@ class _Gallery extends StatelessWidget {
                       product.subcategory,
                     ),
                   ),
+                Positioned(
+                  right: 12,
+                  top: 12,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: _open,
+                      child: chip(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(LucideIcons.zoomIn, size: 15),
+                            const SizedBox(width: 6),
+                            Text(
+                              images.length > 1
+                                  ? '${index + 1} / ${images.length}'
+                                  : 'Zoom',
+                              style: AppText.sans(
+                                12.5,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                if (images.length > 1) ...[
+                  for (final (left, step, icon) in [
+                    (true, -1, LucideIcons.chevronLeft),
+                    (false, 1, LucideIcons.chevronRight),
+                  ])
+                    if (index + step >= 0 && index + step < images.length)
+                      Positioned(
+                        left: left ? 10 : null,
+                        right: left ? null : 10,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: Material(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            shape: const CircleBorder(),
+                            child: IconButton(
+                              tooltip: left ? 'Previous photo' : 'Next photo',
+                              onPressed: () => widget.onSelect(index + step),
+                              icon: Icon(icon, size: 20),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
               ],
             ),
           ),
         ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            for (var i = 0; i < product.images.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: InkWell(
-                  onTap: () => onSelect(i),
-                  borderRadius: BorderRadius.circular(12),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    width: 76,
-                    height: 76,
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
+        if (images.length > 1) ...[
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < images.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 10),
+                    child: InkWell(
+                      onTap: () => widget.onSelect(i),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: i == index
-                            ? AppColors.primary
-                            : AppColors.border,
-                        width: 2,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        width: 76,
+                        height: 76,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: i == index
+                                ? AppColors.primary
+                                : AppColors.border,
+                            width: 2,
+                          ),
+                        ),
+                        child: NetImage(
+                          images[i],
+                          borderRadius: BorderRadius.circular(8),
+                        ),
                       ),
                     ),
-                    child: NetImage(
-                      product.images[i],
-                      borderRadius: BorderRadius.circular(8),
-                    ),
                   ),
-                ),
-              ),
-          ],
-        ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -1,3 +1,18 @@
+/// How a product is counted and sold: by the piece or by the box.
+enum SaleUnit {
+  piece('piece', 'pieces'),
+  box('box', 'boxes');
+
+  const SaleUnit(this.one, this.many);
+  final String one;
+  final String many;
+
+  /// e.g. "1 box", "3 pieces".
+  String count(int n) => '$n ${n == 1 ? one : many}';
+
+  static SaleUnit parse(Object? v) => v == 'box' ? box : piece;
+}
+
 class ProductVariant {
   final String label;
   final double price;
@@ -87,7 +102,11 @@ class Product {
     this.isOutOfStock = false,
     this.isBestseller = false,
     this.tags = const [],
+    this.unit = SaleUnit.piece,
   });
+
+  /// Sold by the piece or by the box.
+  final SaleUnit unit;
 
   double get basePrice => variants.first.price;
   String get displayBadge => isOutOfStock ? 'Out of Stock' : (badge ?? '');

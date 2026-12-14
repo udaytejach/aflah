@@ -842,7 +842,7 @@ class _OrderCard extends StatelessWidget {
             style: AppText.sans(15.5, weight: FontWeight.w800),
           ),
           subtitle: Text(
-            '${formatDate(order.placedOn)} • ${order.itemCount} items • ${qar(order.total)}',
+            '${formatDate(order.placedOn)} • ${order.itemCount} items • ${qar(order.netTotal)}',
             style: AppText.sans(13, color: AppColors.textSecondary),
           ),
           trailing: Container(

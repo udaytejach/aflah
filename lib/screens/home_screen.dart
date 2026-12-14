@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../data/mock_data.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/promotion_slider.dart';
 import '../widgets/tilt.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -20,6 +21,7 @@ class HomeScreen extends StatelessWidget {
     );
     return PageScroll(
       children: [
+        const PromotionSlider(),
         const _Hero(),
         SizedBox(height: gap),
         const _TrustMatrix(),

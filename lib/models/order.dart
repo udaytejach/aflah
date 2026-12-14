@@ -1,32 +1,33 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 
+import 'product.dart' show SaleUnit;
+
 enum OrderStatus {
   placed('Order Placed', 'We have received your order.'),
-  qualityCheck('Quality & Lab Check', 'Batch verified against lab reports.'),
   packed(
     'Packed at Facility',
     'Packed in food-grade, plastic-light packaging.',
   ),
   outForDelivery('Out for Delivery', 'Your delivery partner is on the way.'),
   delivered('Delivered', 'Enjoy your clean pantry!'),
-  cancelled('Cancelled', 'This order was cancelled.');
+  cancelled('Cancelled', 'This order was cancelled.'),
+  returned('Returned', 'This order was returned to us.');
 
   final String label;
   final String description;
   const OrderStatus(this.label, this.description);
 
-  /// Still on its way: neither delivered nor cancelled.
-  bool get isOpen => this != delivered && this != cancelled;
+  /// Still on its way: neither delivered, cancelled nor returned.
+  bool get isOpen => this != delivered && !isVoid;
+
+  /// Cancelled or returned: nothing is owed on it.
+  bool get isVoid => this == cancelled || this == returned;
 
   /// Tracker steps, in order ([cancelled] is not a step).
-  static const pipeline = [
-    placed,
-    qualityCheck,
-    packed,
-    outForDelivery,
-    delivered,
-  ];
+  static const pipeline = [placed, packed, outForDelivery, delivered];
 
+  /// Unknown names read as [placed], including the old 'qualityCheck'
+  /// step, which is no longer used.
   static OrderStatus parse(Object? v) =>
       values.firstWhere((s) => s.name == v, orElse: () => placed);
 }
@@ -48,9 +49,16 @@ class OrderLine {
     required this.quantity,
     required this.unitPrice,
     required this.imageUrl,
+    this.unit = SaleUnit.piece,
   });
 
+  /// Pieces or boxes.
+  final SaleUnit unit;
+
   double get total => unitPrice * quantity;
+
+  /// e.g. "2 boxes".
+  String get quantityText => unit.count(quantity);
 
   Map<String, Object?> toMap() => {
     'productId': productId,
@@ -60,6 +68,7 @@ class OrderLine {
     'quantity': quantity,
     'unitPrice': unitPrice,
     'imageUrl': imageUrl,
+    'unit': unit.name,
   };
 
   factory OrderLine.fromMap(Map<String, dynamic> m) => OrderLine(
@@ -70,6 +79,7 @@ class OrderLine {
     quantity: ((m['quantity'] as num?) ?? 0).toInt(),
     unitPrice: ((m['unitPrice'] as num?) ?? 0).toDouble(),
     imageUrl: (m['imageUrl'] as String?) ?? '',
+    unit: SaleUnit.parse(m['unit']),
   );
 }
 
@@ -199,7 +209,10 @@ class OrderDiscount {
         ? value.toStringAsFixed(0)
         : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
     return OrderDiscount(
-      m['type'] == 'amount' ? 'QAR ${value.toStringAsFixed(2)}' : '$plain%',
+      m['type'] == 'amount'
+          ? 'QAR ${value.toStringAsFixed(2)}'
+                '${m['perUnit'] == true ? ' each' : ''}'
+          : '$plain%',
       amount,
     );
   }
@@ -214,17 +227,80 @@ class Settlement {
   final DateTime at;
   final String reference;
 
-  const Settlement(this.amount, this.mode, this.at, [this.reference = '']);
+  /// When this is one part of a single payment spread over several orders:
+  /// the whole amount paid. 0 otherwise.
+  final double lumpSum;
+
+  const Settlement(
+    this.amount,
+    this.mode,
+    this.at, [
+    this.reference = '',
+    this.lumpSum = 0,
+    this.atDelivery = false,
+  ]);
+
+  /// Paid when the order was handed over, with the rest on credit.
+  final bool atDelivery;
+
+  /// e.g. "Paid at delivery (Cash)" or "Paid 20 Dec 2026 (Cash)".
+  String label(String Function(DateTime) date) =>
+      atDelivery ? 'Paid at delivery ($mode)' : 'Paid ${date(at)} ($mode)';
 
   factory Settlement.fromMap(Map<String, dynamic> m) => Settlement(
     ((m['amount'] as num?) ?? 0).toDouble(),
     m['mode'] == 'bankTransfer' ? 'Bank Transfer' : 'Cash',
     (m['at'] as Timestamp?)?.toDate() ?? DateTime.now(),
     '${m['reference'] ?? ''}',
+    '${m['batchId'] ?? ''}'.isEmpty
+        ? 0
+        : ((m['batchTotal'] as num?) ?? 0).toDouble(),
+    m['atDelivery'] == true,
   );
 }
 
 double _round(double v) => (v * 100).round() / 100;
+
+/// Items the store took back after delivery: some or all of the order.
+class OrderReturn {
+  final DateTime at;
+  final String reason;
+
+  /// Units returned, by line index.
+  final Map<int, int> items;
+
+  /// Taken off the order's total.
+  final double value;
+
+  /// Paid back to the customer.
+  final double refund;
+
+  const OrderReturn({
+    required this.at,
+    required this.reason,
+    required this.items,
+    required this.value,
+    required this.refund,
+  });
+
+  int get units => items.values.fold(0, (s, q) => s + q);
+
+  factory OrderReturn.fromMap(Map<String, dynamic> m) {
+    final items = <int, int>{};
+    for (final i in (m['items'] as List?) ?? const []) {
+      final x = Map<String, dynamic>.from(i as Map);
+      final line = ((x['line'] as num?) ?? 0).toInt();
+      items[line] = (items[line] ?? 0) + ((x['qty'] as num?) ?? 0).toInt();
+    }
+    return OrderReturn(
+      at: (m['at'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      reason: '${m['reason'] ?? ''}',
+      items: items,
+      value: ((m['value'] as num?) ?? 0).toDouble(),
+      refund: ((m['refund'] as num?) ?? 0).toDouble(),
+    );
+  }
+}
 
 class Order {
   /// Order number, e.g. POU_000001 (customers) or POB_000001 (business).
@@ -267,6 +343,25 @@ class Order {
   /// Payments received against a credit order.
   final List<Settlement> settlements;
 
+  /// Items taken back after delivery, oldest first.
+  final List<OrderReturn> returns;
+
+  bool get hasReturns => returns.isNotEmpty;
+
+  /// Some items returned, the rest kept.
+  bool get partlyReturned => hasReturns && status != OrderStatus.returned;
+
+  int returnedQty(int i) => returns.fold(0, (s, r) => s + (r.items[i] ?? 0));
+  int get returnedUnits => returns.fold(0, (s, r) => s + r.units);
+  double get returnedValue => _round(returns.fold(0.0, (s, r) => s + r.value));
+  double get refunded => _round(returns.fold(0.0, (s, r) => s + r.refund));
+
+  /// The total less what was returned.
+  double get netTotal {
+    final n = _round(total - returnedValue);
+    return n < 0 ? 0 : n;
+  }
+
   bool get isCredit => creditDays != null || creditUntil != null;
 
   DateTime? get deliveredAt => statusTimes[OrderStatus.delivered];
@@ -289,10 +384,11 @@ class Order {
 
   double get paid => _round(settlements.fold(0.0, (s, x) => s + x.amount));
 
-  /// Left to pay; nothing on a cancelled order.
+  /// Left to pay on what was kept; nothing on a cancelled or returned
+  /// order.
   double get balance {
-    if (status == OrderStatus.cancelled) return 0;
-    final b = _round(total - paid);
+    if (status.isVoid) return 0;
+    final b = _round(netTotal - (paid - refunded));
     return b < 0 ? 0 : b;
   }
 
@@ -352,6 +448,7 @@ class Order {
     this.creditDays,
     this.creditUntil,
     this.settlements = const [],
+    this.returns = const [],
   });
 
   int get itemCount => lines.fold(0, (s, l) => s + l.quantity);
@@ -384,6 +481,10 @@ class Order {
       settlements: [
         for (final x in (m['settlements'] as List?) ?? const [])
           Settlement.fromMap(Map<String, dynamic>.from(x as Map)),
+      ],
+      returns: [
+        for (final r in (m['returns'] as List?) ?? const [])
+          OrderReturn.fromMap(Map<String, dynamic>.from(r as Map)),
       ],
       statusTimes: times,
       paymentStatus: (m['paymentStatus'] as String?) ?? 'pending',

@@ -196,7 +196,7 @@ class _ProductCardState extends State<ProductCard> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    _PriceRow(variant: variant),
+                    _PriceRow(variant: variant, unit: widget.product.unit),
                     const Spacer(),
                     SizedBox(
                       height: 40,
@@ -301,7 +301,8 @@ class _VariantChip extends StatelessWidget {
 
 class _PriceRow extends StatelessWidget {
   final ProductVariant variant;
-  const _PriceRow({required this.variant});
+  final SaleUnit unit;
+  const _PriceRow({required this.variant, this.unit = SaleUnit.piece});
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +316,9 @@ class _PriceRow extends StatelessWidget {
         const SizedBox(width: 6),
         Flexible(
           child: Text(
-            '/ ${variant.label}',
+            unit == SaleUnit.box
+                ? '/ box · ${variant.label}'
+                : '/ ${variant.label}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppText.sans(12, color: AppColors.textSecondary),

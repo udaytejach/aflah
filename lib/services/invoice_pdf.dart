@@ -262,12 +262,26 @@ class InvoicePdf {
                       ),
                       pw.Divider(color: _line),
                       _kv('Total (QAR)', qar(o.total), bold: true),
+                      if (o.hasReturns) ...[
+                        _kv(
+                          'Returned items (${o.returnedUnits})',
+                          '-${qar(o.returnedValue)}',
+                        ),
+                        _kv('Total after returns', qar(o.netTotal), bold: true),
+                        if (o.refunded > 0) _kv('Refunded', qar(o.refunded)),
+                      ],
                       if (o.isCredit) ...[
                         _kv('Payment', 'Credit ${o.creditTerms(_date)}'),
-                        if (o.creditDue case final due?)
-                          _kv('Credit date', _date(due)),
-                        if (o.paid > 0) _kv('Paid', qar(o.paid)),
-                        _kv('Balance due', qar(o.balance), bold: true),
+                        for (final s in o.settlements)
+                          _kv(s.label(_date), '-${qar(s.amount)}'),
+                        _kv(
+                          o.balance > 0 ? 'Balance on credit' : 'Balance',
+                          qar(o.balance),
+                          bold: true,
+                        ),
+                        if (o.balance > 0)
+                          if (o.creditDue case final due?)
+                            _kv('Due by', _date(due), bold: true),
                       ],
                       if (o.hasDiscount)
                         _kv('You saved', qar(o.discountTotal), bold: true),
@@ -278,7 +292,8 @@ class InvoicePdf {
                           paid
                               ? 'Paid in full - thank you.'
                               : o.isCredit && o.creditDue != null
-                              ? 'Payable by ${_date(o.creditDue!)}.'
+                              ? '${qar(o.balance)} on credit, payable by '
+                                    '${_date(o.creditDue!)}.'
                               : 'Amount due.',
                           style: _t(8.5, color: _grey),
                         ),
