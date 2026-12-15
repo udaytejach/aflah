@@ -179,6 +179,7 @@ class UserProvider extends ChangeNotifier {
     required List<OrderLine> lines,
     required Address address,
     required String paymentMethod,
+    DateTime? creditUntil,
   }) async {
     final account = _account;
     if (account == null) {
@@ -190,6 +191,7 @@ class UserProvider extends ChangeNotifier {
         lines: lines,
         address: address,
         paymentMethod: paymentMethod,
+        creditUntil: creditUntil,
       ),
     );
     // Show it straight away; the live list confirms it shortly after.

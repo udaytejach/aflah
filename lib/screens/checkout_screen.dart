@@ -23,7 +23,18 @@ const _payments = [
     'Cash on Delivery',
     'Pay in QAR when your order arrives',
   ),
+  (
+    LucideIcons.calendarClock,
+    'Credit',
+    'Pay later, by a date you choose',
+  ),
 ];
+
+/// Index of 'Credit' in [_payments].
+const _creditPayment = 2;
+
+/// The latest pay-by date a customer may propose (the rules allow 91 days).
+const maxCreditDays = 90;
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -43,6 +54,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final _zone = TextEditingController();
   int _payment = 0;
   bool _placing = false;
+
+  /// The pay-by date proposed for a credit order.
+  DateTime? _creditUntil;
 
   /// Save the delivery address to the account after the order is placed.
   bool _saveAddress = true;
@@ -92,6 +106,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       );
       return;
     }
+    final credit = _payment == _creditPayment;
+    if (credit && _creditUntil == null) {
+      showToast(
+        context,
+        'Choose the date you will pay by',
+        icon: LucideIcons.circleAlert,
+      );
+      return;
+    }
     final cart = context.read<CartProvider>();
     final user = context.read<UserProvider>();
     setState(() => _placing = true);
@@ -112,6 +135,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ],
         address: _address(),
         paymentMethod: _payments[_payment].$2,
+        creditUntil: credit ? _creditUntil : null,
       );
       // The order stands even if saving the address fails.
       if (_isNewAddress(user)) {
@@ -376,6 +400,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
+  Future<void> _pickCreditDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final first = today.add(const Duration(days: 1));
+    final last = today.add(const Duration(days: maxCreditDays));
+    final picked = await showDatePicker(
+      context: context,
+      helpText: 'Pay by',
+      firstDate: first,
+      lastDate: last,
+      initialDate: _creditUntil ?? today.add(const Duration(days: 30)),
+    );
+    if (picked != null) setState(() => _creditUntil = picked);
+  }
+
   Widget _paymentDetail(int i) {
     Widget box(Widget child) => Container(
       width: double.infinity,
@@ -387,6 +426,36 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       ),
       child: child,
     );
+    if (i == _creditPayment) {
+      final until = _creditUntil;
+      return box(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tell us the date you will pay by, up to $maxCreditDays days '
+              'from today. AFLAH may adjust it; the agreed date shows in '
+              'My Orders.',
+              style: AppText.sans(
+                13,
+                color: AppColors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _pickCreditDate,
+              icon: const Icon(LucideIcons.calendar, size: 17),
+              label: Text(
+                until == null
+                    ? 'Choose pay-by date'
+                    : 'Pay by ${formatDate(until)}',
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return box(
       Text(
         i == 0
@@ -840,7 +909,13 @@ class _Confirmation extends StatelessWidget {
                       order.shipping == 0 ? 'FREE' : qar(order.shipping),
                       null,
                     ),
-                    _row('Payment', order.paymentMethod, null),
+                    _row(
+                      'Payment',
+                      order.isCredit
+                          ? 'Credit · ${order.creditTerms(formatDate)}'
+                          : order.paymentMethod,
+                      null,
+                    ),
                     const SizedBox(height: 6),
                     Row(
                       children: [

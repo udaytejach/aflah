@@ -11,6 +11,8 @@ import 'package:aflah/services/catalog_service.dart';
 import 'package:aflah/services/account_service.dart';
 import 'package:aflah/models/order.dart';
 import 'package:aflah/services/order_service.dart';
+import 'package:aflah/screens/checkout_screen.dart';
+import 'package:aflah/theme/app_theme.dart';
 import 'package:aflah/services/store_settings.dart';
 import 'package:aflah/widgets/search_dialog.dart';
 import 'package:aflah/widgets/shell.dart';
@@ -441,6 +443,37 @@ void main() {
       expect(find.byTooltip('Chat with AFLAH Care'), findsNothing);
     });
   }
+
+  testWidgets('credit order with a proposed pay-by date', (tester) async {
+    await pumpApp(tester, const Size(1440, 900));
+    await go(tester, '/shop/cold-pressed-oils');
+    await tapVisible(tester, find.text('ADD TO CART').first);
+    openCart();
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Proceed to Checkout'));
+    await tapVisible(tester, find.text('Log In or Sign Up'));
+    await logIn(tester);
+    await fillAddress(tester);
+
+    await tapVisible(tester, find.text('Credit'));
+    expect(find.textContaining('up to $maxCreditDays days'), findsOneWidget);
+    // A credit order needs a date.
+    await tapVisible(tester, find.textContaining('Place Order'));
+    expect(find.text('Choose the date you will pay by'), findsOneWidget);
+    expect(find.text('Thank you! Your order is placed.'), findsNothing);
+
+    await tapVisible(tester, find.text('Choose pay-by date'));
+    await tapVisible(tester, find.text('OK'));
+    final now = DateTime.now();
+    final due = DateTime(now.year, now.month, now.day + 30);
+    expect(find.text('Pay by ${formatDate(due)}'), findsOneWidget);
+    await tapVisible(tester, find.textContaining('Place Order'));
+    expect(find.text('Thank you! Your order is placed.'), findsOneWidget);
+    expect(
+      find.text('Credit · until ${formatDate(due)}'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('register, log out, business login, wrong password', (
     tester,

@@ -19,12 +19,17 @@ class NewOrder {
     required this.lines,
     required this.address,
     required this.paymentMethod,
+    this.creditUntil,
   });
 
   final Account account;
   final List<OrderLine> lines;
   final Address address;
   final String paymentMethod;
+
+  /// For a credit order: the day the customer proposes to pay by. The admin
+  /// may change it later; the proposal is kept as `creditRequested`.
+  final DateTime? creditUntil;
 
   double get subtotal => lines.fold(0.0, (s, l) => s + l.total);
 }
@@ -114,6 +119,10 @@ class FirestoreOrderService implements OrderService {
           'total': subtotal + shipping,
           'deliveryMethod': shipping == 0 ? 'Free Delivery' : 'Delivery',
           'paymentMethod': o.paymentMethod,
+          if (o.creditUntil case final until?) ...{
+            'credit': {'dueDate': Timestamp.fromDate(until)},
+            'creditRequested': {'dueDate': Timestamp.fromDate(until)},
+          },
           'paymentStatus': 'pending',
           'status': OrderStatus.placed.name,
           'history': [
@@ -180,6 +189,7 @@ class MemoryOrderService implements OrderService {
       address: o.address,
       deliveryMethod: shipping == 0 ? 'Free Delivery' : 'Delivery',
       paymentMethod: o.paymentMethod,
+      creditUntil: o.creditUntil,
       estimatedDelivery: DateTime.now().add(const Duration(days: 3)),
     );
     _orders[order.id] = (o.account.uid, order);
