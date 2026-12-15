@@ -311,6 +311,6 @@ class MemoryAccountService implements AccountService {
   }
 }
 
-/// Real demo customer in Firebase, used by "Continue as Demo User".
+/// The test customer [MemoryAccountService] starts with.
 const demoEmail = 'demo@user.com';
 const demoPassword = 'Test@123';

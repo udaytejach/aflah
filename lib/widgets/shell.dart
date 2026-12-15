@@ -4,7 +4,6 @@ import '../theme/app_theme.dart';
 import 'announcement_bar.dart';
 import 'cart_drawer.dart';
 import 'navbar.dart';
-import 'support_fab.dart';
 
 final GlobalKey<ScaffoldState> shellScaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -16,7 +15,7 @@ void openCart() {
   shellScaffoldKey.currentState?.openEndDrawer();
 }
 
-/// Persistent layout: announcement bar, header, drawers & support button.
+/// Persistent layout: announcement bar, header, drawers.
 class AppShell extends StatelessWidget {
   final Widget child;
   final String currentPath;
@@ -30,16 +29,11 @@ class AppShell extends StatelessWidget {
       key: shellScaffoldKey,
       drawer: desktop ? null : const AppDrawer(),
       endDrawer: const CartDrawer(),
-      body: Stack(
+      body: Column(
         children: [
-          Column(
-            children: [
-              const AnnouncementBar(),
-              AppNavBar(currentPath: currentPath),
-              Expanded(child: child),
-            ],
-          ),
-          const SupportFab(),
+          const AnnouncementBar(),
+          AppNavBar(currentPath: currentPath),
+          Expanded(child: child),
         ],
       ),
     );

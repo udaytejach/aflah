@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aflah/data/mock_data.dart';
 import 'package:aflah/main.dart';
 import 'package:aflah/providers/cart_provider.dart';
 import 'package:aflah/providers/saved_state_sync.dart';
@@ -81,6 +82,35 @@ Future<void> tapVisible(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// Logs in on the login form with the test customer.
+Future<void> logIn(WidgetTester tester) async {
+  await tester.enterText(find.widgetWithText(TextField, 'Email'), demoEmail);
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Password'),
+    demoPassword,
+  );
+  await tapVisible(tester, find.text('Log In'));
+}
+
+/// Types a delivery address into the checkout form.
+Future<void> fillAddress(WidgetTester tester) async {
+  const a = demoAddress;
+  for (final (label, text) in [
+    ('Full name *', a.name),
+    ('Mobile number *', a.phone),
+    ('Building / Villa no., Street no., Flat *', a.line1),
+    ('Landmark', a.line2),
+    ('Area *', a.area),
+    ('City *', a.city),
+    ('Zone no. *', a.zone),
+  ]) {
+    final f = find.widgetWithText(TextFormField, label);
+    await tester.ensureVisible(f);
+    await tester.enterText(f, text);
+  }
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUpAll(() async {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -111,6 +141,55 @@ void main() {
   for (final entry in sizes.entries) {
     final size = entry.value;
     final desktop = size.width > 1024;
+
+    testWidgets('${entry.key}: home page images come from the catalog', (
+      tester,
+    ) async {
+      await pumpApp(tester, size);
+      // The router outlives a test, so start from the home page.
+      await go(tester, '/');
+
+      // The hero shows a catalog product, not a fixed photo, and links to it.
+      expect(find.text('Batch B-2741 • Groundnut Oil'), findsNothing);
+      final shown = Catalog.instance.products.where(
+        (p) => find.text(p.name).evaluate().isNotEmpty,
+      );
+      expect(shown, isNotEmpty);
+      final first = shown.first;
+      expect(first.isOutOfStock, isFalse);
+
+      // It moves on to another product by itself.
+      await tester.pump(const Duration(milliseconds: 3600));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text(first.name), findsNothing);
+
+      // The category circles are still there, with the admin's images.
+      expect(find.text('Shop The Pantry'), findsOneWidget);
+      expect(find.byType(ClipOval), findsWidgets);
+
+      // Start With Three shows each category's own image, set in the admin.
+      await tester.ensureVisible(
+        find.text('Shop Heritage Rice', skipOffstage: false),
+      );
+      await tester.pumpAndSettle();
+      final urls = find
+          .byType(Image, skipOffstage: false)
+          .evaluate()
+          .map((e) => (e.widget as Image).image)
+          .whereType<NetworkImage>()
+          .map((i) => i.url)
+          .toList();
+      for (final id in ['cold-pressed-oils', 'rice', 'ghee']) {
+        final cat = Catalog.instance.categories.firstWhere((c) => c.id == id);
+        expect(urls, contains(cat.imageUrl), reason: id);
+      }
+
+      await tapVisible(tester, find.text('Shop Heritage Rice'));
+      expect(
+        GoRouter.of(tester.element(find.byType(AppShell))).state.uri.path,
+        '/shop/rice',
+      );
+    });
 
     testWidgets('${entry.key}: privacy policy and terms pages', (tester) async {
       await pumpApp(tester, size);
@@ -185,12 +264,12 @@ void main() {
       // Checkout needs a login, then comes back here.
       expect(find.text('Log in to place your order'), findsOneWidget);
       await tapVisible(tester, find.text('Log In or Sign Up'));
-      await tapVisible(tester, find.text('Continue as Demo User'));
+      await logIn(tester);
       expect(find.text('Checkout'), findsOneWidget);
       expect(find.text('Home Delivery'), findsOneWidget);
       expect(find.text('Express Same-Day'), findsNothing);
       expect(find.text('Credit / Debit Card'), findsNothing);
-      await tapVisible(tester, find.text('Use Demo Address'));
+      await fillAddress(tester);
       await tapVisible(tester, find.text('Cash on Delivery'));
       await tapVisible(tester, find.textContaining('Place Order'));
       expect(find.text('Thank you! Your order is placed.'), findsOneWidget);
@@ -227,7 +306,7 @@ void main() {
       await tapVisible(tester, find.textContaining('Customer Reviews'));
       expect(find.text('Write a review'), findsNothing);
       await tapVisible(tester, find.text('Log in to write a review'));
-      await tapVisible(tester, find.text('Continue as Demo User'));
+      await logIn(tester);
       await go(tester, '/product/pure-and-sure-organic-coconut-oil');
       await tapVisible(tester, find.textContaining('Customer Reviews'));
       await tapVisible(tester, find.text('Write a review'));
@@ -263,9 +342,10 @@ void main() {
 
       // Account
       await go(tester, '/account');
-      await tapVisible(tester, find.text('Continue as Demo User'));
-      // Logging in lands on the home page.
+      // Only real accounts: there is no demo login.
       expect(find.text('Continue as Demo User'), findsNothing);
+      await logIn(tester);
+      // Logging in lands on the home page.
       expect(
         GoRouter.of(tester.element(find.byType(AppShell))).state.uri.path,
         '/',
@@ -357,13 +437,8 @@ void main() {
       await tester.tap(find.byIcon(LucideIcons.x).last);
       await tester.pumpAndSettle();
 
-      // Support chat
-      await tester.tap(find.byTooltip('Chat with AFLAH Care'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Where is my order?'));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('open My Orders'), findsOneWidget);
+      // The support chat is switched off for now.
+      expect(find.byTooltip('Chat with AFLAH Care'), findsNothing);
     });
   }
 

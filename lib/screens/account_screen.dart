@@ -346,17 +346,6 @@ class _AuthCardState extends State<_AuthCard> {
     }
   }
 
-  Future<void> _demo() async {
-    final router = GoRouter.of(context);
-    final next = GoRouterState.of(context).uri.queryParameters['next'];
-    final err = await context.read<UserProvider>().loginDemo();
-    if (err == null) {
-      _goHome(router, 'Logged in as Demo User', next);
-    } else if (mounted) {
-      setState(() => _error = err);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final mobile = Breakpoints.isMobile(context);
@@ -387,30 +376,6 @@ class _AuthCardState extends State<_AuthCard> {
                 style: AppText.sans(14, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 24),
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                ),
-                onPressed: busy ? null : _demo,
-                icon: const Icon(LucideIcons.zap, size: 18),
-                label: const Text('Continue as Demo User'),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(
-                      'or',
-                      style: AppText.sans(13, color: AppColors.textSecondary),
-                    ),
-                  ),
-                  const Expanded(child: Divider()),
-                ],
-              ),
-              const SizedBox(height: 20),
               if (_register) ...[
                 TextField(
                   controller: _name,

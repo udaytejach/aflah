@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../data/mock_data.dart';
+import '../models/product.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/promotion_slider.dart';
@@ -130,57 +134,7 @@ class _Hero extends StatelessWidget {
       ],
     );
 
-    final image = ClipRRect(
-      borderRadius: BorderRadius.circular(24),
-      child: AspectRatio(
-        aspectRatio: desktop ? 0.95 : 1.4,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            NetImage(unsplash(Img.grocery, w: 1200)),
-            Positioned(
-              left: 16,
-              bottom: 16,
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.95),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const CircleAvatar(
-                      radius: 18,
-                      backgroundColor: AppColors.primarySoft,
-                      child: Icon(
-                        LucideIcons.flaskConical,
-                        color: AppColors.primary,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Batch B-2741 • Groundnut Oil',
-                          style: AppText.sans(12.5, weight: FontWeight.w700),
-                        ),
-                        Text(
-                          '0 of 250 pesticides detected',
-                          style: AppText.sans(12, color: AppColors.primary),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final image = _ProductShowcase(aspectRatio: desktop ? 0.95 : 1.4);
 
     return Container(
       color: const Color(0xFFF3EFE7),
@@ -210,6 +164,160 @@ class _Hero extends StatelessWidget {
       Text(label, style: AppText.sans(13, color: AppColors.textSecondary)),
     ],
   );
+}
+
+/// The hero picture: active, in-stock products with a photo, in random
+/// order, each shown for a few seconds before the next, round and round.
+/// Tapping one opens the product.
+class _ProductShowcase extends StatefulWidget {
+  const _ProductShowcase({required this.aspectRatio});
+  final double aspectRatio;
+
+  static const interval = Duration(milliseconds: 3500);
+
+  @override
+  State<_ProductShowcase> createState() => _ProductShowcaseState();
+}
+
+class _ProductShowcaseState extends State<_ProductShowcase> {
+  static const _max = 10;
+  final _random = Random();
+  List<Product> _picks = [];
+  int _index = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(_ProductShowcase.interval, (_) {
+      if (_picks.length > 1) {
+        setState(() => _index = (_index + 1) % _picks.length);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// Picks again when the catalog no longer has a shown product.
+  List<Product> _current() {
+    final live = {
+      for (final p in products)
+        if (!p.isOutOfStock && p.images.isNotEmpty && p.images.first.isNotEmpty)
+          p.id: p,
+    };
+    if (_picks.isEmpty || _picks.any((p) => !live.containsKey(p.id))) {
+      _picks = (live.values.toList()..shuffle(_random)).take(_max).toList();
+      _index = 0;
+    } else {
+      _picks = [for (final p in _picks) live[p.id]!];
+    }
+    return _picks;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final picks = _current();
+    if (picks.isEmpty) return const SizedBox.shrink();
+    final p = picks[_index % picks.length];
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: AspectRatio(
+        aspectRatio: widget.aspectRatio,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => context.go('/product/${p.id}'),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Container(color: Colors.white),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 700),
+                  transitionBuilder: (child, a) => FadeTransition(
+                    opacity: a,
+                    child: ScaleTransition(
+                      scale: Tween(begin: 1.04, end: 1.0).animate(a),
+                      child: child,
+                    ),
+                  ),
+                  child: NetImage(p.images.first, key: ValueKey(p.id)),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 16,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Flexible(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.sans(
+                                  13,
+                                  weight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                'From ${qar(p.basePrice)}',
+                                style: AppText.sans(
+                                  12,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (picks.length > 1) ...[
+                        const SizedBox(width: 12),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < picks.length; i++)
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                margin: const EdgeInsets.only(left: 4),
+                                width: i == _index ? 16 : 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: i == _index
+                                      ? AppColors.primary
+                                      : Colors.white.withValues(alpha: 0.8),
+                                  borderRadius: BorderRadius.circular(3),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // 2. TRUST MATRIX -------------------------------------------------------------
@@ -335,29 +443,31 @@ class _StartWithThree extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [
+    // Each card shows its category's image, as set in the admin panel, and
+    // links to that category. A card whose category is missing is left out.
+    const cards = [
       (
-        '01',
+        'cold-pressed-oils',
         'Cold-Pressed Oils',
         'Refined oils are bleached, deodorised and extracted with hexane. Wood-pressed oils keep their nutrients — and you use them every single day.',
-        unsplash(Img.oil, w: 700),
-        '/shop/oils-ghee',
       ),
       (
-        '02',
+        'rice',
         'Heritage Rice',
         'Rice is half your plate. Aged, semi-polished, low-GI grains mean steadier energy and real flavour — no polishing chemicals.',
-        unsplash(Img.rice, w: 700),
-        '/shop/rice-millets',
       ),
       (
-        '03',
-        'Unrefined Sweeteners',
-        'White sugar is stripped of every mineral. Jaggery, khandsari and raw honey sweeten your chai the way it was meant to be.',
-        unsplash(Img.honey, w: 700),
-        '/shop/sweeteners',
+        'ghee',
+        'Pure Ghee',
+        'Traditional ghee for everyday cooking, with the rich aroma real ghee should have.',
       ),
     ];
+    final items = [
+      for (final (id, title, copy) in cards)
+        if (categories.where((c) => c.id == id).firstOrNull case final cat?)
+          (title, copy, cat.imageUrl, '/shop/$id'),
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
     return ContentWidth(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,20 +484,25 @@ class _StartWithThree extends StatelessWidget {
             desktop: 3,
             spacing: 20,
             children: [
-              for (final (n, title, copy, img, route) in items)
+              for (final (i, (title, copy, img, route)) in items.indexed)
                 _HoverCard(
                   onTap: () => context.go(route),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      AspectRatio(aspectRatio: 1.5, child: NetImage(img)),
+                      AspectRatio(
+                        aspectRatio: 1.5,
+                        child: img.isEmpty
+                            ? Container(color: AppColors.primarySoft)
+                            : NetImage(img),
+                      ),
                       Padding(
                         padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              n,
+                              '0${i + 1}',
                               style: AppText.serif(
                                 30,
                                 color: AppColors.accent,

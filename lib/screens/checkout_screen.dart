@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
-import '../data/mock_data.dart';
 import '../models/order.dart';
 import '../providers/cart_provider.dart';
 import '../providers/user_provider.dart';
@@ -268,11 +267,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           _StepCard(
             step: 1,
             title: 'Delivery Address',
-            trailing: TextButton.icon(
-              onPressed: () => _fill(demoAddress),
-              icon: const Icon(LucideIcons.zap, size: 16),
-              label: const Text('Use Demo Address'),
-            ),
             child: Column(
               children: [
                 if (user.isLoggedIn && user.addresses.isNotEmpty) ...[
@@ -561,13 +555,11 @@ class _StepCard extends StatelessWidget {
   final int step;
   final String title;
   final Widget child;
-  final Widget? trailing;
 
   const _StepCard({
     required this.step,
     required this.title,
     required this.child,
-    this.trailing,
   });
 
   @override
@@ -602,7 +594,6 @@ class _StepCard extends StatelessWidget {
                   Text(title, style: AppText.serif(21)),
                 ],
               ),
-              ?trailing,
             ],
           ),
           const SizedBox(height: 18),

@@ -99,8 +99,6 @@ class UserProvider extends ChangeNotifier {
   Future<String?> login(String email, String password) =>
       _run(() => _service.signIn(email.trim().toLowerCase(), password));
 
-  Future<String?> loginDemo() => login(demoEmail, demoPassword);
-
   Future<String?> register({
     required String name,
     required String email,
