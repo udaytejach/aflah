@@ -76,7 +76,7 @@ class Product {
 
   /// From approved reviews, kept on the product by the admin panel.
   final int reviewCount;
-  final String? badge; // Best Seller, New Launch, Low GI
+  final String? badge; // Best Seller or New Launch
   final bool isOutOfStock;
   final bool isBestseller;
   final List<String> tags; // Organic, Cold-Pressed

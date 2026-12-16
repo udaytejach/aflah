@@ -162,7 +162,11 @@ class Catalog extends ChangeNotifier {
       region: (d['region'] as String?) ?? '',
       images: images.isEmpty ? [placeholderImage] : images,
       variants: variants,
-      badge: d['badge'] as String?,
+      // Only the badges the admin panel offers.
+      badge: switch (d['badge']) {
+        'Best Seller' || 'New Launch' => d['badge'] as String,
+        _ => null,
+      },
       isOutOfStock: stock == 0,
       // Kept up to date by the admin panel as reviews are approved.
       rating: ((d['rating'] as num?) ?? 0).toDouble(),

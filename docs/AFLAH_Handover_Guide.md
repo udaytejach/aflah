@@ -61,7 +61,7 @@ From top to bottom:
   - **Dietary** options.
   - "Clear all" removes every filter.
 - **Sort**: Featured, Price: Low to High, Price: High to Low, or Top Rated.
-- Each **product card** shows the photo, name, price per size (or per box), and badges such as "Best Seller", "New Launch" or "Low GI". From the card, customers can:
+- Each **product card** shows the photo, name, price per size (or per box), and a "Best Seller" or "New Launch" badge when the admin sets one. From the card, customers can:
   - choose a size and press **ADD TO CART**;
   - save the product with the **heart** (wishlist);
   - press **NOTIFY ME** if the product is out of stock.
@@ -358,8 +358,8 @@ Everything about one order, with these actions at the top:
   - photos appear in the product gallery and in the home page showcase.
 - **Store settings**:
   - **Visible in store**;
-  - **Bestseller**;
-  - **Badge**: None, Best Seller, New Launch or Low GI.
+  - **Bestseller**: bestsellers come first when customers sort the shop by "Featured", and are suggested at the bottom of other products' pages;
+  - **Badge**: None, Best Seller or New Launch. This is the label shown on the product's card. It is separate from the Bestseller switch, and out-of-stock products always show "Out of Stock" instead.
 - **Delete** removes the product for good.
 
 ## 2.11 Categories

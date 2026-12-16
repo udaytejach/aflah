@@ -246,7 +246,7 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// Small pill badge (Best Seller, New Launch, Low GI, Out of Stock).
+/// Small pill badge (Best Seller, New Launch, Out of Stock).
 class TagBadge extends StatelessWidget {
   final String label;
   const TagBadge(this.label, {super.key});
@@ -261,9 +261,6 @@ class TagBadge extends StatelessWidget {
       case 'New Launch':
         bg = AppColors.accent;
         fg = Colors.white;
-      case 'Low GI':
-        bg = AppColors.goldSoft;
-        fg = AppColors.gold;
       default:
         bg = AppColors.primary;
         fg = Colors.white;
