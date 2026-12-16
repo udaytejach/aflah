@@ -7,6 +7,7 @@ import '../models/order.dart';
 import '../providers/user_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/contact_dialog.dart';
 import '../widgets/invoice_buttons.dart';
 
 /// The signed-in person's orders. Orders still in progress show the full
@@ -435,10 +436,8 @@ class _OrderTracking extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     OutlinedButton.icon(
-                      onPressed: () => showToast(
-                        context,
-                        'A care specialist will WhatsApp you shortly (demo)',
-                      ),
+                      // AFLAH's email and phone numbers.
+                      onPressed: () => showContactDialog(context),
                       icon: const Icon(LucideIcons.messageCircleMore, size: 18),
                       label: const Text('Need help with this order?'),
                     ),
