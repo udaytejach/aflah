@@ -454,7 +454,7 @@ class _StartWithThree extends StatelessWidget {
       (
         'rice',
         'Heritage Rice',
-        'Rice is half your plate. Aged, semi-polished, low-GI grains mean steadier energy and real flavour — no polishing chemicals.',
+        'Rice is half your plate. Aged, semi-polished grains keep more of their goodness and real flavour — no polishing chemicals.',
       ),
       (
         'ghee',
